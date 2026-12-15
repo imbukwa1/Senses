@@ -51,7 +51,6 @@ import {
   useProjectSetupSpecificInformationQuery,
   useProjectSetupNotesQuery,
   useProjectFilesQuery,
-  useUploadTaskFileMutation,
   useUploadProjectFileMutation,
   useDownloadProjectFileMutation,
   useDeleteProjectFileMutation,

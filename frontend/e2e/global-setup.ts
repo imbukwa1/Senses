@@ -8,15 +8,35 @@ function required(name: string) {
   return value;
 }
 
+function assertLocalTestDatabase(rawUrl: string) {
+  const match = rawUrl.match(/^[^:]+:\/\/(?:[^@/]+@)?([^/:?]+)(?::\d+)?\/([^?]+)/);
+  const host = match?.[1]?.toLowerCase();
+  const database = match?.[2];
+  if (!match || !host || !database || !["localhost", "127.0.0.1", "::1"].includes(host) || database !== "senses_test") {
+    throw new Error("E2E safety check failed: E2E_DATABASE_URL must target senses_test on local PostgreSQL.");
+  }
+}
+
+function assertLocalApi(rawUrl: string) {
+  let host: string | undefined;
+  try {
+    host = new URL(rawUrl).hostname.toLowerCase();
+  } catch {
+    throw new Error("E2E safety check failed: E2E_API_BASE_URL is invalid.");
+  }
+  if (!["localhost", "127.0.0.1", "::1"].includes(host)) {
+    throw new Error("E2E safety check failed: E2E_API_BASE_URL must target a local backend.");
+  }
+}
+
 export default async function globalSetup() {
   const databaseUrl = required("E2E_DATABASE_URL");
-  const databaseName = new URL(databaseUrl.replace(/^postgresql?:\/\//, "http://")).pathname.slice(1);
-  if (databaseName !== "senses_test" && !databaseName.endsWith("_test")) {
-    throw new Error(`E2E safety check failed: refusing database '${databaseName}'. Use senses_test only.`);
-  }
+  assertLocalTestDatabase(databaseUrl);
+  const apiBaseUrl = required("E2E_API_BASE_URL");
+  assertLocalApi(apiBaseUrl);
 
   const apiContext = await request.newContext({
-    baseURL: required("E2E_API_BASE_URL").replace(/\/+$/, ""),
+    baseURL: apiBaseUrl.replace(/\/+$/, ""),
     timeout: 5000,
   });
   try {

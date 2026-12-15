@@ -1,300 +1,84 @@
-import { AlertTriangle, ArrowRight, CalendarClock, FolderKanban } from "lucide-react";
+import { AlertTriangle, ArrowRight, BriefcaseBusiness, CalendarDays, CheckCircle2, FolderKanban } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 
-import { ErrorState } from "@/components/common/error-state";
-import { StatusBadge } from "@/components/common/status-badge";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { useAuth } from "@/features/auth/hooks";
 import { useAttentionQuery, useMyWorkQuery, useProjectsQuery } from "@/features/projects/hooks";
-import { ProjectGridCard, ProjectListRow } from "@/features/projects/project-view-items";
-import { ProjectViewToggle, useProjectView } from "@/features/projects/project-view-toggle";
-import type { AttentionItem, MyWorkItem } from "@/features/projects/types";
-import { userFacingErrorMessage } from "@/lib/api-errors";
-
-const PROJECT_PREVIEW_LIMIT = 4;
-const WORK_PREVIEW_LIMIT = 5;
-const ATTENTION_PREVIEW_LIMIT = 3;
+import type { ProjectSummary } from "@/features/projects/types";
 
 export function HomePage() {
-  const { user } = useAuth();
   const projectsQuery = useProjectsQuery();
   const myWorkQuery = useMyWorkQuery();
   const attentionQuery = useAttentionQuery();
-  const [view, setView] = useProjectView();
-
   const projects = projectsQuery.data ?? [];
   const myWork = myWorkQuery.data ?? [];
   const attention = attentionQuery.data ?? [];
-  const overdueWork = myWork.filter((item) => item.overdue);
-  const dueSoonWork = myWork.filter((item) => !item.overdue && isDueSoon(item.due_date));
-  const activeWorkCount = myWork.filter((item) => item.status !== "Completed").length;
-
-  if (projectsQuery.isError) {
-    return <ErrorState title="Home could not be loaded" message={userFacingErrorMessage(projectsQuery.error)} />;
-  }
+  const activeProjects = projects.filter((project) => project.status !== "Completed" && !project.archived_at);
+  const openWork = myWork.filter((item) => item.status !== "Completed");
+  const loading = projectsQuery.isLoading || myWorkQuery.isLoading || attentionQuery.isLoading;
 
   return (
-    <section className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <section className="space-y-6">
+      <div className="flex flex-col gap-5 rounded-2xl border border-[#dce5ee] bg-surface p-6 shadow-soft sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-sm text-muted-foreground">Hello, {user?.name ?? "there"}</p>
-          <h2 className="mt-1 text-xl font-semibold text-foreground">Home</h2>
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-brand-blue">Project workspace</p>
+          <h2 className="mt-2 text-3xl font-bold tracking-tight text-[#10243e]">Welcome to SENSES</h2>
+          <p className="mt-2 max-w-xl text-sm text-muted-foreground">Keep projects moving, review work that needs attention, and stay aligned with your team.</p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button asChild type="button" variant="outline" size="sm">
-            <Link to="/attention">
-              <AlertTriangle className="size-4" aria-hidden="true" />
-              Attention
-            </Link>
-          </Button>
-          <Button asChild type="button" size="sm">
-            <Link to="/my-work">
-              <CalendarClock className="size-4" aria-hidden="true" />
-              My Work
-            </Link>
-          </Button>
-        </div>
+        <Link to="/projects" className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-sm transition hover:-translate-y-0.5 hover:brightness-95">
+          <FolderKanban className="size-4" aria-hidden="true" /> View projects
+        </Link>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-3">
-        <SummaryCard icon={FolderKanban} label="Projects" value={projects.length} linkLabel="Open projects" to="/projects" />
-        <SummaryCard icon={CalendarClock} label="Active work" value={activeWorkCount} linkLabel="Open my work" to="/my-work" />
-        <SummaryCard icon={AlertTriangle} label="Attention" value={attention.length} linkLabel="Review items" to="/attention" tone="warning" />
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <DashboardCard icon={<FolderKanban className="size-5 text-primary" />} label="Accessible projects" value={metricValue(projectsQuery.isLoading, projects.length)} detail="Projects available to you" to="/projects" />
+        <DashboardCard icon={<BriefcaseBusiness className="size-5 text-primary" />} label="Active projects" value={metricValue(projectsQuery.isLoading, activeProjects.length)} detail="Projects currently in progress" to="/projects" />
+        <DashboardCard icon={<CheckCircle2 className="size-5 text-success" />} label="Open work" value={metricValue(myWorkQuery.isLoading, openWork.length)} detail="Tasks assigned or supported by you" to="/my-work" />
+        <DashboardCard icon={<AlertTriangle className="size-5 text-warning" />} label="Needs attention" value={metricValue(attentionQuery.isLoading, attention.length)} detail="Items requiring review" to="/attention" />
       </div>
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <section className="rounded-md border bg-surface p-5 shadow-soft" aria-labelledby="home-projects-heading">
+        <section className="rounded-2xl border border-[#dce5ee] bg-surface p-6 shadow-soft" aria-labelledby="projects-heading">
           <div className="flex items-center justify-between gap-3">
-            <div>
-              <h3 id="home-projects-heading" className="text-base font-semibold text-foreground">
-                Projects
-              </h3>
-              <p className="text-sm text-muted-foreground">Relevant project health and progress</p>
-            </div>
-            <div className="flex items-center gap-2">
-              <ProjectViewToggle value={view} onChange={setView} />
-              <Button asChild type="button" variant="ghost" size="sm">
-                <Link to="/projects">
-                  View all
-                  <ArrowRight className="size-4" aria-hidden="true" />
-                </Link>
-              </Button>
-            </div>
+            <div><h3 id="projects-heading" className="text-base font-bold text-[#10243e]">Your projects</h3><p className="text-sm text-muted-foreground">Projects you can access.</p></div>
+            <Link to="/projects" className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">View all <ArrowRight className="size-4" /></Link>
           </div>
-
-          <div className={`mt-4 grid gap-3 ${view === "grid" ? "lg:grid-cols-2" : "grid-cols-1"}`}>
-            {projectsQuery.isLoading ? (
-              <EmptyPanel title="Loading projects" />
-            ) : projects.length === 0 ? (
-              <EmptyPanel title="No projects found" description="Projects appear here when you have access to them." />
-            ) : (
-              projects.slice(0, PROJECT_PREVIEW_LIMIT).map((project) => view === "grid" ? <ProjectGridCard key={project.id} project={project} /> : <ProjectListRow key={project.id} project={project} />)
-            )}
+          <div className="mt-5 grid gap-3 md:grid-cols-2">
+            {projects.slice(0, 4).map((project) => <ProjectCard key={project.id} project={project} />)}
+            {!loading && projects.length === 0 ? <p className="text-sm text-muted-foreground">No projects are available yet.</p> : null}
+            {loading ? <p className="text-sm text-muted-foreground">Loading projects…</p> : null}
           </div>
         </section>
 
-        <aside className="space-y-5">
-          <section className="rounded-md border bg-surface p-5 shadow-soft" aria-labelledby="home-work-heading">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <h3 id="home-work-heading" className="text-base font-semibold text-foreground">
-                  My Work
-                </h3>
-                <p className="text-sm text-muted-foreground">
-                  {overdueWork.length} overdue, {dueSoonWork.length} due soon
-                </p>
-              </div>
-              <Button asChild type="button" variant="ghost" size="sm">
-                <Link to="/my-work">Open</Link>
-              </Button>
-            </div>
-
-            <PreviewList
-              isLoading={myWorkQuery.isLoading}
-              items={myWork.slice(0, WORK_PREVIEW_LIMIT)}
-              emptyTitle="No assigned work"
-              renderItem={(item) => <WorkPreview key={item.task_id} item={item} />}
-            />
-          </section>
-
-          <section className="rounded-md border bg-surface p-5 shadow-soft" aria-labelledby="home-attention-heading">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <h3 id="home-attention-heading" className="text-base font-semibold text-foreground">
-                  Attention
-                </h3>
-                <p className="text-sm text-muted-foreground">A quick look at work needing review</p>
-              </div>
-              <Button asChild type="button" variant="ghost" size="sm">
-                <Link to="/attention">Open</Link>
-              </Button>
-            </div>
-
-            {attentionQuery.isError ? (
-              <p className="mt-4 text-sm text-error">{userFacingErrorMessage(attentionQuery.error)}</p>
-            ) : (
-              <PreviewList
-                isLoading={attentionQuery.isLoading}
-                items={attention.slice(0, ATTENTION_PREVIEW_LIMIT)}
-                emptyTitle="Nothing needs attention"
-                renderItem={(item) => <AttentionPreview key={`${item.type}-${item.task_id ?? item.phase_id ?? item.project_id}`} item={item} />}
-              />
-            )}
-          </section>
-        </aside>
+        <section className="rounded-2xl border border-[#dce5ee] bg-surface p-5 shadow-soft" aria-labelledby="attention-heading">
+          <div className="flex items-center justify-between gap-3"><div><h3 id="attention-heading" className="text-base font-bold text-[#10243e]">Attention</h3><p className="text-sm text-muted-foreground">Work needing review.</p></div><Link to="/attention" className="text-sm font-semibold text-primary hover:underline">Open</Link></div>
+          <div className="mt-5 space-y-3">
+            {attention.slice(0, 3).map((item) => <Link key={`${item.type}-${item.task_id ?? item.phase_id ?? item.project_id}`} to={`/projects/${item.project_id}`} className="block rounded-xl border border-[#dce5ee] bg-[#f8fafc] p-4"><p className="text-sm font-bold text-[#10243e]">{item.reason}</p><p className="mt-1 text-xs text-muted-foreground">{item.project_name}</p></Link>)}
+            {!attentionQuery.isLoading && attention.length === 0 ? <p className="text-sm text-muted-foreground">Nothing needs attention right now.</p> : null}
+            {attentionQuery.isLoading ? <p className="text-sm text-muted-foreground">Loading attention items…</p> : null}
+          </div>
+        </section>
       </div>
+
+      <section className="rounded-2xl border border-[#dce5ee] bg-surface p-6 shadow-soft" aria-labelledby="work-heading">
+        <div className="flex items-center justify-between gap-3"><div><h3 id="work-heading" className="text-base font-bold text-[#10243e]">My work</h3><p className="text-sm text-muted-foreground">Tasks assigned to or supported by you.</p></div><Link to="/my-work" className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">See all <ArrowRight className="size-4" /></Link></div>
+        <div className="mt-4 divide-y divide-border">
+          {openWork.slice(0, 4).map((item) => <Link key={item.task_id} to={`/projects/${item.project_id}?phase=${item.phase_id}&task=${item.task_id}`} className="flex items-center gap-4 py-4 transition hover:bg-background"><div className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#e8f3fb]"><CalendarDays className="size-4 text-primary" /></div><div className="min-w-0 flex-1"><p className="truncate text-sm font-bold text-[#10243e]">{item.task_name}</p><p className="mt-1 text-xs text-muted-foreground">{item.project_name} · {item.phase_name}</p></div><span className="rounded-full bg-[#e8f3fb] px-2 py-1 text-[11px] font-bold text-primary">{item.action_label ?? item.status}</span></Link>)}
+          {!myWorkQuery.isLoading && openWork.length === 0 ? <p className="py-4 text-sm text-muted-foreground">No open work assigned to you.</p> : null}
+          {myWorkQuery.isLoading ? <p className="py-4 text-sm text-muted-foreground">Loading your work…</p> : null}
+        </div>
+      </section>
     </section>
   );
 }
 
-function SummaryCard({
-  icon: Icon,
-  label,
-  linkLabel,
-  to,
-  tone = "default",
-  value,
-}: {
-  icon: typeof FolderKanban;
-  label: string;
-  linkLabel: string;
-  to: string;
-  tone?: "default" | "warning";
-  value: number;
-}) {
-  return (
-    <section className="rounded-md border bg-surface p-4 shadow-soft" aria-label={`${label} summary`}>
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-sm text-muted-foreground">{label}</p>
-          <p className="mt-1 text-2xl font-semibold text-foreground">{value}</p>
-        </div>
-        <div className="flex size-10 items-center justify-center rounded-md border bg-background">
-          <Icon className={tone === "warning" ? "size-5 text-warning" : "size-5 text-primary"} aria-hidden="true" />
-        </div>
-      </div>
-      <Button asChild type="button" variant="ghost" size="sm" className="mt-3 px-0">
-        <Link to={to}>
-          {linkLabel}
-          <ArrowRight className="size-4" aria-hidden="true" />
-        </Link>
-      </Button>
-    </section>
-  );
+function ProjectCard({ project }: { project: ProjectSummary }) {
+  return <Link to={`/projects/${project.id}`} className="rounded-xl border border-[#dce5ee] p-4 transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-sm"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><h4 className="truncate font-bold text-[#10243e]">{project.name}</h4><p className="mt-1 text-xs text-muted-foreground">{project.code}</p></div><span className="rounded-full bg-[#e8f3fb] px-2 py-1 text-[11px] font-bold text-primary">{project.health_label}</span></div><p className="mt-4 text-xs text-muted-foreground">Lead: {project.project_lead.name}</p></Link>;
 }
 
-function PreviewList<T>({
-  emptyTitle,
-  isLoading,
-  items,
-  renderItem,
-}: {
-  emptyTitle: string;
-  isLoading: boolean;
-  items: T[];
-  renderItem: (item: T) => ReactNode;
-}) {
-  if (isLoading) {
-    return <p className="mt-4 text-sm text-muted-foreground">Loading</p>;
-  }
-
-  if (items.length === 0) {
-    return <p className="mt-4 text-sm text-muted-foreground">{emptyTitle}</p>;
-  }
-
-  return <div className="mt-4 space-y-3">{items.map(renderItem)}</div>;
+function DashboardCard({ detail, icon, label, to, value }: { detail: string; icon: ReactNode; label: string; to: string; value: string }) {
+  return <Link to={to} className="group rounded-2xl border border-[#dce5ee] bg-surface p-5 shadow-soft transition hover:-translate-y-0.5 hover:border-primary/40"><div className="flex items-start justify-between"><div><p className="text-sm text-muted-foreground">{label}</p><p className="mt-2 text-3xl font-bold tracking-tight text-[#10243e]">{value}</p></div><div className="grid size-11 place-items-center rounded-xl border border-[#dce5ee] bg-[#e8f3fb]">{icon}</div></div><p className="mt-3 text-xs text-muted-foreground">{detail}</p></Link>;
 }
 
-function WorkPreview({ item }: { item: MyWorkItem }) {
-  return (
-    <Link to={`/projects/${item.project_id}?phase=${item.phase_id}&task=${item.task_id}`} className="block rounded-md border bg-background p-3 hover:bg-accent/40">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-foreground">{item.task_name}</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {item.project_name} / {item.phase_name}
-          </p>
-        </div>
-        {item.overdue ? <Badge variant="error">Overdue</Badge> : null}
-      </div>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <StatusBadge value={item.status} />
-        <span className="text-xs text-muted-foreground">Due {formatOptionalDate(item.due_date)}</span>
-      </div>
-    </Link>
-  );
-}
-
-function AttentionPreview({ item }: { item: AttentionItem }) {
-  return (
-    <Link to={attentionHref(item)} className="block rounded-md border bg-background p-3 hover:bg-accent/40">
-      <div className="flex items-start justify-between gap-3">
-        <p className="text-sm font-medium text-foreground">{item.reason}</p>
-        <Badge variant={item.severity === "Needs attention" ? "error" : "warning"}>{item.severity}</Badge>
-      </div>
-      <p className="mt-2 text-xs text-muted-foreground">
-        {item.project_name}
-        {item.phase_name ? ` / ${item.phase_name}` : ""}
-      </p>
-    </Link>
-  );
-}
-
-function EmptyPanel({ description, title }: { title: string; description?: string }) {
-  return (
-    <div className="rounded-md border bg-background p-4">
-      <p className="text-sm font-medium text-foreground">{title}</p>
-      {description ? <p className="mt-1 text-sm text-muted-foreground">{description}</p> : null}
-    </div>
-  );
-}
-
-function attentionHref(item: AttentionItem) {
-  const params = new URLSearchParams();
-  if (item.phase_id) {
-    params.set("phase", item.phase_id);
-  }
-  if (item.task_id) {
-    params.set("task", item.task_id);
-  }
-
-  const query = params.toString();
-  return `/projects/${item.project_id}${query ? `?${query}` : ""}`;
-}
-
-function isDueSoon(value: string | null) {
-  if (!value) {
-    return false;
-  }
-
-  const dueDate = new Date(`${value}T00:00:00`);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  if (Number.isNaN(dueDate.getTime()) || dueDate < today) {
-    return false;
-  }
-
-  const diffMs = dueDate.getTime() - today.getTime();
-  return diffMs <= 7 * 24 * 60 * 60 * 1000;
-}
-
-function formatOptionalDate(value: string | null) {
-  if (!value) {
-    return "No due date";
-  }
-
-  const date = new Date(`${value}T00:00:00`);
-
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-
-  return new Intl.DateTimeFormat(undefined, {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  }).format(date);
+function metricValue(isLoading: boolean, value: number) {
+  return isLoading ? "—" : String(value);
 }

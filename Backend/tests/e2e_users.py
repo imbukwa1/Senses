@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import sys
 from uuid import uuid4
 
@@ -19,8 +20,14 @@ def assert_test_database(connection: psycopg.Connection) -> None:
     with connection.cursor() as cursor:
         cursor.execute("SELECT current_database()")
         name = cursor.fetchone()[0]
-    if name != "senses_test" and not name.endswith("_test"):
-        raise RuntimeError(f"Refusing E2E fixture operation on database '{name}'")
+    if name != "senses_test":
+        raise RuntimeError("Refusing E2E fixture operation: database must be senses_test")
+
+
+def assert_local_test_database_url(value: str) -> None:
+    match = re.match(r"^[^:]+://(?:[^@/]+@)?([^/:?]+)(?::\d+)?/([^?]+)", value)
+    if not match or match.group(1).lower() not in {"localhost", "127.0.0.1", "::1"} or match.group(2) != "senses_test":
+        raise RuntimeError("Refusing E2E fixture operation: TEST_DATABASE_URL must target senses_test on local PostgreSQL")
 
 
 def provision() -> None:
@@ -28,7 +35,9 @@ def provision() -> None:
     if not password:
         raise RuntimeError("E2E_PASSWORD is required")
     created: list[str] = []
-    with psycopg.connect(database_url()) as connection:
+    value = database_url()
+    assert_local_test_database_url(value)
+    with psycopg.connect(value) as connection:
         assert_test_database(connection)
         with connection.cursor() as cursor:
             for number in range(1, 17):
@@ -46,8 +55,10 @@ def provision() -> None:
 
 
 def cleanup() -> None:
+    value = database_url()
+    assert_local_test_database_url(value)
     ids = json.loads(sys.stdin.read()).get("created_user_ids", [])
-    with psycopg.connect(database_url()) as connection:
+    with psycopg.connect(value) as connection:
         assert_test_database(connection)
         with connection.cursor() as cursor:
             for user_id in ids:

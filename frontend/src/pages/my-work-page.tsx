@@ -1,128 +1,22 @@
-import { ArrowRight, CalendarClock, MessageSquare } from "lucide-react";
+import { ArrowRight, CheckCircle2, CircleAlert, ListChecks } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { ErrorState } from "@/components/common/error-state";
-import { PageTable } from "@/components/common/page-table";
-import { StatusBadge } from "@/components/common/status-badge";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { useMyWorkQuery, useUnreadCommentNotificationsQuery } from "@/features/projects/hooks";
-import type { MyWorkItem } from "@/features/projects/types";
+import { useMyWorkQuery } from "@/features/projects/hooks";
 import { userFacingErrorMessage } from "@/lib/api-errors";
 
 export function MyWorkPage() {
   const myWorkQuery = useMyWorkQuery();
-  const unreadQuery = useUnreadCommentNotificationsQuery();
   const items = myWorkQuery.data ?? [];
-  const unreadCounts = countUnreadByTask(unreadQuery.data ?? []);
 
   if (myWorkQuery.isError) {
     return <ErrorState title="My Work could not be loaded" message={userFacingErrorMessage(myWorkQuery.error)} />;
   }
 
-  return (
-    <section className="space-y-4">
-      <div className="flex items-center gap-3">
-        <div className="flex size-10 items-center justify-center rounded-md border bg-surface">
-          <CalendarClock className="size-5 text-info" aria-hidden="true" />
-        </div>
-        <div>
-          <h2 className="text-lg font-semibold text-foreground">My Work</h2>
-          <p className="text-sm text-muted-foreground">{items.length} assigned task{items.length === 1 ? "" : "s"}</p>
-        </div>
-      </div>
-
-      <PageTable
-        isLoading={myWorkQuery.isLoading}
-        isEmpty={items.length === 0}
-        emptyTitle="No assigned work found."
-        emptyDescription="Tasks appear here when you own them or support them."
-      >
-        <Table>
-          <TableHeader>
-            <TableRow className="bg-muted/40 hover:bg-muted/40">
-              <TableHead scope="col">Task</TableHead>
-              <TableHead scope="col">Project</TableHead>
-              <TableHead scope="col">Phase</TableHead>
-              <TableHead scope="col">Due</TableHead>
-              <TableHead scope="col">Status</TableHead>
-              <TableHead scope="col">Action</TableHead>
-              <TableHead scope="col" className="text-right">
-                Open
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {items.map((item) => (
-              <MyWorkRow key={item.task_id} item={item} unreadCount={unreadCounts.get(item.task_id) ?? 0} />
-            ))}
-          </TableBody>
-        </Table>
-      </PageTable>
-    </section>
-  );
+  return <section className="space-y-6"><div><p className="text-[11px] font-bold uppercase tracking-[0.14em] text-brand-blue">Your work</p><h2 className="mt-2 text-3xl font-bold tracking-tight text-[#10243e]">My Work</h2><p className="mt-2 text-sm text-muted-foreground">Tasks assigned to or supported by you.</p></div><div className="grid gap-4">{myWorkQuery.isLoading ? <p className="rounded-2xl border border-[#dce5ee] bg-surface p-5 text-sm text-muted-foreground">Loading your work…</p> : null}{!myWorkQuery.isLoading && items.length === 0 ? <p className="rounded-2xl border border-[#dce5ee] bg-surface p-5 text-sm text-muted-foreground">No work items are assigned to you.</p> : null}{items.map((item) => <article key={item.task_id} className="flex flex-col gap-4 rounded-2xl border border-[#dce5ee] bg-surface p-5 shadow-soft sm:flex-row sm:items-center"><div className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#e8f3fb] text-primary"><ListChecks className="size-5" /></div><div className="min-w-0 flex-1"><p className="text-[11px] font-bold uppercase tracking-[0.1em] text-muted-foreground">{item.project_code} · {item.phase_name}</p><h3 className="mt-1 text-base font-bold text-[#10243e]">{item.task_name}</h3><p className="mt-2 text-xs text-muted-foreground">{item.project_name}{item.due_date ? ` · Due ${formatDate(item.due_date)}` : ""}</p></div><div className="flex items-center gap-3 self-start sm:self-center"><span className={item.overdue || item.status === "Blocked" ? "inline-flex items-center gap-1 rounded-full bg-[#fff4df] px-3 py-1.5 text-xs font-bold text-warning" : "inline-flex items-center gap-1 rounded-full bg-[#eaf6f0] px-3 py-1.5 text-xs font-bold text-success"}>{item.overdue || item.status === "Blocked" ? <CircleAlert className="size-3.5" /> : <CheckCircle2 className="size-3.5" />}{item.action_label ?? item.status}</span><Link to={`/projects/${item.project_id}?phase=${item.phase_id}&task=${item.task_id}`} className="inline-flex items-center gap-1 text-sm font-semibold text-primary">Open <ArrowRight className="size-4" /></Link></div></article>)}</div></section>;
 }
 
-function MyWorkRow({ item, unreadCount }: { item: MyWorkItem; unreadCount: number }) {
-  return (
-    <TableRow>
-      <TableCell>
-        <p className="flex items-center gap-2 font-medium text-foreground">{item.task_name}{unreadCount > 0 ? <span className="inline-flex items-center gap-1 text-xs text-brand-red"><MessageSquare className="size-3" aria-hidden="true" />{unreadCount}</span> : null}</p>
-        <p className="mt-1 text-xs text-muted-foreground">{relationshipLabel(item.relationship)}</p>
-      </TableCell>
-      <TableCell>
-        <p className="text-sm font-medium text-foreground">{item.project_name}</p>
-        <p className="mt-1 text-xs text-muted-foreground">{item.project_code}</p>
-      </TableCell>
-      <TableCell className="text-sm text-muted-foreground">{item.phase_name}</TableCell>
-      <TableCell>
-        <span className={item.overdue ? "text-sm font-medium text-error" : "text-sm text-muted-foreground"}>{formatOptionalDate(item.due_date)}</span>
-      </TableCell>
-      <TableCell>
-        <StatusBadge value={item.status} />
-      </TableCell>
-      <TableCell>{item.action_label ? <Badge variant={item.overdue ? "error" : "outline"}>{item.action_label}</Badge> : null}</TableCell>
-      <TableCell className="text-right">
-        <Button asChild type="button" variant="ghost" size="sm">
-          <Link to={`/projects/${item.project_id}?phase=${item.phase_id}&task=${item.task_id}`}>
-            <ArrowRight className="size-4" aria-hidden="true" />
-            Open
-          </Link>
-        </Button>
-      </TableCell>
-    </TableRow>
-  );
-}
-
-function countUnreadByTask(items: { task_id: string }[]) {
-  const counts = new Map<string, number>();
-  for (const item of items) counts.set(item.task_id, (counts.get(item.task_id) ?? 0) + 1);
-  return counts;
-}
-
-function relationshipLabel(value: MyWorkItem["relationship"]) {
-  if (value === "owner_supporter") {
-    return "Owner and supporter";
-  }
-
-  return value === "owner" ? "Owner" : "Supporter";
-}
-
-function formatOptionalDate(value: string | null) {
-  if (!value) {
-    return "No due date";
-  }
-
+function formatDate(value: string) {
   const date = new Date(`${value}T00:00:00`);
-
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-
-  return new Intl.DateTimeFormat(undefined, {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  }).format(date);
+  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(undefined, { day: "2-digit", month: "short" }).format(date);
 }

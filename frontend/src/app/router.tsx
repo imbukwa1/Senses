@@ -47,9 +47,9 @@ export const router = createBrowserRouter([
           </RouteLoader>
         ),
         handle: {
-          title: "Home",
-          subtitle: "Your projects, assigned work, and items needing attention.",
-          breadcrumbs: [{ label: "Home" }],
+          title: "Dashboard",
+          subtitle: "Manage projects, work items, and team activity.",
+          breadcrumbs: [{ label: "Dashboard" }],
         },
       },
       {
@@ -74,7 +74,7 @@ export const router = createBrowserRouter([
         ),
         handle: {
           title: "My Work",
-          subtitle: "Tasks you own or support.",
+          subtitle: "Tasks assigned to or supported by you.",
           breadcrumbs: [{ label: "My Work" }],
         },
       },
@@ -87,7 +87,7 @@ export const router = createBrowserRouter([
         ),
         handle: {
           title: "Team Calendar",
-          subtitle: "Shared events for the SENSES team.",
+          subtitle: "View scheduled work and team events.",
           breadcrumbs: [{ label: "Team Calendar" }],
         },
       },
@@ -100,7 +100,7 @@ export const router = createBrowserRouter([
         ),
         handle: {
           title: "Projects",
-          subtitle: "Accessible project portfolio.",
+          subtitle: "View projects you can access.",
           breadcrumbs: [{ label: "Projects" }],
           actions: <ProjectsHeaderActions />,
         },

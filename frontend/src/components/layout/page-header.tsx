@@ -15,7 +15,7 @@ export type PageHeaderProps = {
 
 export function PageHeader({ title, subtitle, breadcrumbs = [], actions }: PageHeaderProps) {
   return (
-    <header className="flex flex-col gap-4 border-b bg-background px-4 py-5 sm:px-6 lg:px-8">
+    <header className="flex flex-col gap-4 border-b border-border/80 bg-surface/80 px-4 py-6 sm:px-6 lg:px-8">
       {breadcrumbs.length > 0 ? (
         <nav aria-label="Breadcrumb">
           <ol className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
@@ -40,7 +40,7 @@ export function PageHeader({ title, subtitle, breadcrumbs = [], actions }: PageH
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-1">
-          <h1 className="truncate text-2xl font-semibold tracking-normal text-foreground">{title}</h1>
+          <h1 className="truncate text-3xl font-bold tracking-tight text-[#10243e]">{title}</h1>
           {subtitle ? <p className="max-w-3xl text-sm text-muted-foreground">{subtitle}</p> : null}
         </div>
         {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}

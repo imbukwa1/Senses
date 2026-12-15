@@ -4,9 +4,12 @@ import { NavLink } from "react-router-dom";
 
 import { navigationItems } from "@/components/layout/nav-items";
 import { SensesMark } from "@/components/layout/sidebar";
+import { useAuth } from "@/features/auth/hooks";
 import { cn } from "@/lib/utils";
 
 export function MobileNav() {
+  const { logout } = useAuth();
+
   return (
     <Dialog.Root>
       <Dialog.Trigger className="inline-flex size-10 items-center justify-center rounded-md border bg-surface text-foreground shadow-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden">
@@ -45,6 +48,9 @@ export function MobileNav() {
               </Dialog.Close>
             ))}
           </nav>
+          <button type="button" onClick={logout} className="mx-3 mt-auto mb-5 flex h-11 items-center gap-3 rounded-lg px-3 text-left text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground">
+            <span className="w-4 text-center">↪</span><span>Logout</span>
+          </button>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

@@ -1,4 +1,4 @@
-import { AlertTriangle, CalendarDays, ClipboardCheck, FolderKanban, Home } from "lucide-react";
+import { CalendarDays, ClipboardCheck, FolderKanban, Home } from "lucide-react";
 import type { ComponentType, SVGProps } from "react";
 
 export type NavigationItem = {
@@ -10,7 +10,7 @@ export type NavigationItem = {
 
 export const navigationItems: NavigationItem[] = [
   {
-    label: "Home",
+    label: "Overview",
     to: "/",
     icon: Home,
     end: true,
@@ -19,11 +19,6 @@ export const navigationItems: NavigationItem[] = [
     label: "Projects",
     to: "/projects",
     icon: FolderKanban,
-  },
-  {
-    label: "Attention",
-    to: "/attention",
-    icon: AlertTriangle,
   },
   {
     label: "My Work",
