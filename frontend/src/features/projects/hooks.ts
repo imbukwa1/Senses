@@ -322,7 +322,7 @@ export function useProjectDashboardQuery(projectId: string) {
     queryKey: projectDashboardQueryKey(projectId),
     queryFn: () => getProjectDashboard(requireToken(token), projectId),
     enabled: status === "authenticated" && Boolean(token),
-    retry: false,
+    retry: (failureCount, error) => error instanceof ApiError && [500, 502, 503, 504].includes(error.status) && failureCount < 2,
   });
 
   useEffect(() => {

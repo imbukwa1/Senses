@@ -9,7 +9,7 @@
 
     --background: 0 0% 100%;
     --surface: 0 0% 100%;
-    --foreground: 0 0% 13.333%;
+    --foreground: 0 0% 0%;
     --muted: 0 0% 96%;
     --muted-foreground: 0 0% 35%;
     --border: 0 0% 86%;
@@ -19,9 +19,9 @@
     --primary: var(--brand-red);
     --primary-foreground: 0 0% 100%;
     --secondary: 0 0% 96%;
-    --secondary-foreground: 0 0% 13.333%;
+    --secondary-foreground: 0 0% 0%;
     --accent: 0 0% 96%;
-    --accent-foreground: 0 0% 13.333%;
+    --accent-foreground: 0 0% 0%;
     --destructive: var(--brand-red);
     --destructive-foreground: 0 0% 100%;
 

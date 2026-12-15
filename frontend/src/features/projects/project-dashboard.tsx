@@ -125,7 +125,7 @@ function ProjectDashboardContent({ projectId, dashboard }: { projectId: string; 
   const editProject = projectQuery.data;
   const projectMembers = projectMembersQuery.data ?? [];
   const currentMember = projectMembers.find((member) => member.user_id === user?.id);
-  const isProjectPm = currentMember?.role === "PM";
+  const isProjectPm = currentMember?.role === "PM" || dashboard.project.project_lead.id === user?.id;
   const canViewFinance = currentMember?.role === "PM" || currentMember?.role === "Finance";
   const canEditFinance = currentMember?.role === "Finance";
   const projectAttention = (attentionQuery.data ?? []).filter((item) => item.project_id === projectId);

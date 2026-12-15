@@ -18,13 +18,13 @@ export function MobileNav() {
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-foreground/25" />
-        <Dialog.Content className="fixed inset-y-0 left-0 z-50 flex w-[min(20rem,calc(100vw-3rem))] flex-col border-r bg-surface shadow-lg focus-visible:outline-none">
-          <div className="flex h-16 items-center justify-between border-b px-5">
-            <Dialog.Title className="flex items-center gap-3 text-sm font-semibold text-foreground">
+        <Dialog.Content className="fixed inset-y-0 left-0 z-50 flex w-[min(20rem,calc(100vw-3rem))] flex-col border-r border-white/10 bg-[#000000] text-white shadow-lg focus-visible:outline-none">
+          <div className="flex h-16 items-center justify-between border-b border-white/10 px-5">
+            <Dialog.Title className="flex items-center gap-3 text-sm font-semibold text-white">
               <SensesMark />
               Senses Hub
             </Dialog.Title>
-            <Dialog.Close className="inline-flex size-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <Dialog.Close className="inline-flex size-9 items-center justify-center rounded-md text-white/70 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50">
               <X className="size-5" aria-hidden="true" />
               <span className="sr-only">Close navigation</span>
             </Dialog.Close>
@@ -37,8 +37,8 @@ export function MobileNav() {
                   end={item.end}
                   className={({ isActive }) =>
                     cn(
-                      "flex h-11 items-center gap-3 rounded-md px-3 text-sm font-medium text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
-                      isActive && "bg-primary/10 text-primary",
+                      "flex h-11 items-center gap-3 rounded-md px-3 text-sm font-medium text-white/85 outline-none transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/50",
+                      isActive && "bg-white/15 text-white",
                     )
                   }
                 >
@@ -48,7 +48,7 @@ export function MobileNav() {
               </Dialog.Close>
             ))}
           </nav>
-          <button type="button" onClick={logout} className="mx-3 mt-auto mb-5 flex h-11 items-center gap-3 rounded-lg px-3 text-left text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground">
+          <button type="button" onClick={logout} className="mx-3 mt-auto mb-5 flex h-11 items-center gap-3 rounded-lg px-3 text-left text-sm font-medium text-white/85 hover:bg-white/10 hover:text-white">
             <span className="w-4 text-center">↪</span><span>Logout</span>
           </button>
         </Dialog.Content>
