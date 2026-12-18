@@ -9,6 +9,7 @@ from app.dependencies import get_authenticated_db_session
 
 PROJECT_ACCESS_DENIED_DETAIL = "Project access denied"
 PROJECT_PM_REQUIRED_DETAIL = "Project PM role is required"
+EXECUTIVE_ACCESS_DENIED_DETAIL = "Executive management role is required"
 
 
 def user_can_access_project(
@@ -148,3 +149,19 @@ def require_project_access(
 ) -> UUID:
     ensure_project_access(session, current_user.id, project_id)
     return project_id
+
+
+def require_executive_management(
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    session: DatabaseSession = Depends(get_authenticated_db_session),
+) -> AuthenticatedUser:
+    row = session.fetch_one(
+        "SELECT system_role FROM users WHERE id = %s",
+        (current_user.id,),
+    )
+    if row is None or row["system_role"] != "executive_management":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=EXECUTIVE_ACCESS_DENIED_DETAIL,
+        )
+    return current_user

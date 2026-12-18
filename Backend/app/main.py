@@ -12,6 +12,7 @@ from app.collaboration import router as collaboration_router
 from app.config import Settings, get_settings
 from app.db import Database
 from app.exceptions import register_exception_handlers
+from app.executive import router as executive_router
 from app.my_work import router as my_work_router
 from app.projects import router as projects_router
 from app.search import router as search_router
@@ -76,6 +77,7 @@ def create_app(
     app.include_router(search_router)
     app.include_router(collaboration_router)
     app.include_router(versions_router)
+    app.include_router(executive_router, prefix="/api/v1")
 
     @app.get("/health")
     def health(request: Request) -> JSONResponse:
