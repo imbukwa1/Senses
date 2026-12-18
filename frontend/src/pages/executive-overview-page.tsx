@@ -13,12 +13,12 @@ import { userFacingErrorMessage } from "@/lib/api-errors";
 
 import type { ExecutiveFilters, ExecutiveFinancialSummary, ExecutivePortfolioProject, ExecutivePortfolioScope } from "@/features/executive/types";
 
-const initialFilters: ExecutiveFilters = { portfolio: "all", status: "", lead: "", priority: "", health: "", funder_partner: "", period_start: "", period_end: "" };
+const initialFilters: ExecutiveFilters = { portfolio: "all", search: "", status: "", lead: "", priority: "", health: "", funder_partner: "", period_start: "", period_end: "" };
 
 export function ExecutiveOverviewPage() {
   const [filters, setFilters] = useState<ExecutiveFilters>(initialFilters);
   const overview = useExecutiveOverviewQuery(filters);
-  const portfolio = useExecutivePortfolioQuery(filters);
+  const portfolio = useExecutivePortfolioQuery(filters, 1, 100, "health", "asc");
   const isLoading = overview.isLoading || portfolio.isLoading;
 
   function updateFilter<K extends keyof ExecutiveFilters>(key: K, value: ExecutiveFilters[K]) {
@@ -55,7 +55,7 @@ export function ExecutiveOverviewPage() {
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <KpiCard label="Active Projects" value={data.portfolio.active} detail={`${data.portfolio.total} total projects`} />
         <KpiCard label="Overall Project Progress" value={`${formatNumber(data.delivery_progress.progress_pct)}%`} detail={data.delivery_progress.aggregation} />
-        <KpiCard label="Projects at Risk" value={data.top_at_risk_projects.length} detail={`${data.risks.high_severity} critical unresolved risks · ${data.milestone_performance.overdue} overdue milestones`} tone="critical" />
+        <KpiCard label="Projects at Risk" value={data.requiring_attention} detail={`${data.risks.high_severity} critical unresolved risks · ${data.milestone_performance.overdue} overdue milestones`} tone="critical" />
         <KpiCard label="Milestone Performance" value={`${formatNumber(data.milestone_performance.completion_rate_pct)}%`} detail={`${data.milestone_performance.completed_on_time} of ${data.milestone_performance.due_in_period} due milestones completed on time`} />
       </div>
 

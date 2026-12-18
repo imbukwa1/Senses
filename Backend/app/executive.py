@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 
@@ -32,6 +32,7 @@ class ExecutivePortfolioProject(BaseModel):
     id: UUID
     code: str
     name: str
+    description: str
     status: str
     health: str
     priority: str | None
@@ -49,6 +50,7 @@ class ExecutivePortfolioProject(BaseModel):
     delivery_progress_pct: Decimal
     milestones_due: int
     milestones_overdue: int
+    updated_at: datetime
 
 
 class ExecutivePortfolioResponse(BaseModel):
@@ -65,6 +67,7 @@ class ExecutiveOverviewResponse(BaseModel):
     delivery_progress: dict[str, object]
     milestone_performance: dict[str, object]
     risks: dict[str, object]
+    requiring_attention: int
     financial_summary: list[ExecutiveFinancialSummary]
     top_at_risk_projects: list[dict[str, object]]
 
@@ -82,6 +85,7 @@ class ExecutiveProjectDetailResponse(BaseModel):
 def get_executive_overview(
     period_start: date | None = Query(default=None),
     period_end: date | None = Query(default=None),
+    search: str | None = Query(default=None),
     portfolio_scope: str = Query(default="all", alias="portfolio", pattern="^(all|active|completed)$"),
     status: str | None = Query(default=None),
     lead: UUID | None = Query(default=None),
@@ -92,7 +96,7 @@ def get_executive_overview(
     session: DatabaseSession = Depends(get_authenticated_db_session),
 ) -> ExecutiveOverviewResponse:
     start, end = _reporting_period(period_start, period_end)
-    project_filter, filter_params = _overview_project_filter(portfolio_scope, status, lead, priority, health, funder_partner, period_start, period_end)
+    project_filter, filter_params = _overview_project_filter(portfolio_scope, status, lead, priority, health, funder_partner, period_start, period_end, search)
     portfolio = session.fetch_one(
         f"""
         {project_filter}
@@ -181,6 +185,7 @@ def get_executive_overview(
         )
         SELECT projects.id, projects.code, projects.name, project_health.health,
           users.name AS project_lead_name, projects.status, projects.updated_at,
+          COUNT(*) OVER () AS attention_count,
           ARRAY_REMOVE(ARRAY[
             CASE WHEN project_health.health IN ('At Risk', 'Delayed') THEN 'Project health is ' || project_health.health END,
             CASE WHEN COALESCE(risk.high_risks, 0) > 0 THEN COALESCE(risk.high_risks, 0) || ' high-severity open risk(s)' END,
@@ -212,6 +217,7 @@ def get_executive_overview(
         delivery_progress={"progress_pct": delivery["progress_pct"], "total_tasks": int(delivery["total_tasks"] or 0), "aggregation": "Average task status progress: Completed 100, In Progress 50, all other statuses 0."},
         milestone_performance={"period_start": start, "period_end": end, "due_in_period": due, "completed_on_time": completed, "overdue": int(milestones["overdue"] or 0), "completion_rate_pct": Decimal(completed * 100 / due) if due else Decimal("0")},
         risks={key: int(risks[key] or 0) for key in ("total", "open", "high_likelihood", "high_impact", "high_severity")},
+        requiring_attention=int(at_risk[0]["attention_count"] if at_risk else 0),
         financial_summary=[ExecutiveFinancialSummary(**row) for row in financial],
         top_at_risk_projects=[dict(row) for row in at_risk],
     )
@@ -230,7 +236,7 @@ def list_executive_portfolio(
     funder_partner: str | None = Query(default=None),
     reporting_start: date | None = Query(default=None),
     reporting_end: date | None = Query(default=None),
-    sort_by: str = Query(default="end_date", pattern="^(name|code|status|priority|health|start_date|end_date|approved|actual_spend|utilisation_pct)$"),
+    sort_by: str = Query(default="end_date", pattern="^(name|code|status|priority|health|start_date|end_date|progress|approved|actual_spend|utilisation_pct)$"),
     sort_order: str = Query(default="asc", pattern="^(asc|desc)$"),
     _current_user: AuthenticatedUser = Depends(require_executive_management),
     session: DatabaseSession = Depends(get_authenticated_db_session),
@@ -239,10 +245,10 @@ def list_executive_portfolio(
     total = session.fetch_one(f"SELECT COUNT(*) AS total FROM project_health JOIN users ON users.id = project_health.project_lead_id WHERE {where}", params)["total"]
     rows = session.fetch_all(
         f"""
-        SELECT project_health.id, project_health.code, project_health.name, project_health.status,
+        SELECT project_health.id, project_health.code, project_health.name, project_health.description, project_health.status,
           project_health.health, project_health.priority, project_health.project_lead_id,
           users.name AS project_lead_name, project_health.funder_partner, NULL::text AS department,
-          project_health.start_date, project_health.end_date, project_health.currency,
+          project_health.start_date, project_health.end_date, project_health.updated_at, project_health.currency,
           project_health.budget_allocated AS approved,
           COALESCE(finance.actual_spend, 0) AS actual_spend,
           project_health.budget_allocated - COALESCE(finance.actual_spend, 0) AS remaining,
@@ -275,9 +281,43 @@ def get_executive_project(
     if row is None:
         from fastapi import HTTPException
         raise HTTPException(status_code=404, detail="Project not found")
-    phases = session.fetch_all("SELECT id, name, status, start_date, end_date, budget_allocated, budget_spent FROM phases WHERE project_id = %s AND archived_at IS NULL ORDER BY display_order", (project_id,))
-    milestones = session.fetch_all("SELECT id, name, target_date, actual_date, status, phase_id FROM project_milestones WHERE project_id = %s ORDER BY target_date NULLS LAST, name", (project_id,))
-    risks = session.fetch_all("SELECT id, item_type, title, likelihood, impact, status, mitigation, owner_id FROM project_risks_issues WHERE project_id = %s ORDER BY created_at DESC", (project_id,))
+    phases = session.fetch_all(
+        """
+        SELECT phases.id, phases.name, phases.status, phases.start_date, phases.end_date,
+          phases.budget_allocated, phases.budget_spent,
+          COUNT(tasks.id) AS total_tasks,
+          COUNT(tasks.id) FILTER (WHERE tasks.status = 'Completed') AS completed_tasks,
+          COALESCE(AVG(CASE WHEN tasks.status = 'Completed' THEN 100 WHEN tasks.status = 'In Progress' THEN 50 ELSE 0 END), 0) AS progress_pct
+        FROM phases
+        LEFT JOIN tasks ON tasks.phase_id = phases.id
+        WHERE phases.project_id = %s AND phases.archived_at IS NULL
+        GROUP BY phases.id
+        ORDER BY phases.display_order
+        """,
+        (project_id,),
+    )
+    milestones = session.fetch_all(
+        """
+        SELECT id, name, target_date, actual_date, status, phase_id,
+          target_date < CURRENT_DATE AND status <> 'Complete' AS is_overdue,
+          target_date BETWEEN CURRENT_DATE AND CURRENT_DATE + 30 AND status <> 'Complete' AS is_upcoming
+        FROM project_milestones
+        WHERE project_id = %s
+        ORDER BY target_date NULLS LAST, name
+        """,
+        (project_id,),
+    )
+    risks = session.fetch_all(
+        """
+        SELECT risks.id, risks.item_type, risks.title, risks.likelihood, risks.impact, risks.status,
+          risks.mitigation, risks.owner_id, owners.name AS owner_name, risks.updated_at
+        FROM project_risks_issues AS risks
+        LEFT JOIN users AS owners ON owners.id = risks.owner_id
+        WHERE risks.project_id = %s
+        ORDER BY risks.created_at DESC
+        """,
+        (project_id,),
+    )
     finance = session.fetch_one(_financial_summary_query("AND projects.id = %s", group_by_project=True), (project_id,))
     return ExecutiveProjectDetailResponse(project=ExecutivePortfolioProject(**row), phases=[dict(x) for x in phases], milestones=[dict(x) for x in milestones], risks=[dict(x) for x in risks], financial_summary=ExecutiveFinancialSummary(**finance), workspace={"path": f"/projects/{project_id}/workspace", "project_id": str(project_id)})
 
@@ -323,6 +363,7 @@ def _overview_project_filter(
     funder_partner: str | None,
     reporting_start: date | None,
     reporting_end: date | None,
+    search: str | None,
 ) -> tuple[str, tuple[object, ...]]:
     clauses = ["project_health.archived_at IS NULL"]
     params: list[object] = []
@@ -346,6 +387,9 @@ def _overview_project_filter(
     if reporting_end:
         clauses.append("project_health.start_date <= %s")
         params.append(reporting_end)
+    if search:
+        clauses.append("(project_health.name ILIKE %s OR project_health.code ILIKE %s)")
+        params.extend((f"%{search}%", f"%{search}%"))
     return f"WITH eligible_projects AS (SELECT project_health.id FROM project_health WHERE {' AND '.join(clauses)})", tuple(params)
 
 
@@ -375,6 +419,7 @@ def _portfolio_order(sort_by: str, sort_order: str) -> str:
         "health": "project_health.health",
         "start_date": "project_health.start_date",
         "end_date": "project_health.end_date",
+        "progress": "COALESCE(progress.progress_pct, 0)",
         "approved": "project_health.budget_allocated",
         "actual_spend": "COALESCE(finance.actual_spend, 0)",
         "utilisation_pct": "CASE WHEN project_health.budget_allocated > 0 THEN COALESCE(finance.actual_spend, 0) / project_health.budget_allocated ELSE 0 END",
@@ -385,9 +430,9 @@ def _portfolio_order(sort_by: str, sort_order: str) -> str:
 
 def _portfolio_project_query(where: str) -> str:
     return f"""
-    SELECT project_health.id, project_health.code, project_health.name, project_health.status, project_health.health,
+    SELECT project_health.id, project_health.code, project_health.name, project_health.description, project_health.status, project_health.health,
       project_health.priority, project_health.project_lead_id, users.name AS project_lead_name, project_health.funder_partner, NULL::text AS department,
-      project_health.start_date, project_health.end_date, project_health.currency, project_health.budget_allocated AS approved,
+      project_health.start_date, project_health.end_date, project_health.updated_at, project_health.currency, project_health.budget_allocated AS approved,
       COALESCE(finance.actual_spend, 0) AS actual_spend, project_health.budget_allocated - COALESCE(finance.actual_spend, 0) AS remaining,
       CASE WHEN project_health.budget_allocated > 0 THEN COALESCE(finance.actual_spend, 0) / project_health.budget_allocated * 100 ELSE 0 END AS utilisation_pct,
       COALESCE(progress.progress_pct, 0) AS delivery_progress_pct,

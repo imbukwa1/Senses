@@ -2,6 +2,7 @@ export type ExecutivePortfolioScope = "all" | "active" | "completed";
 
 export type ExecutiveFilters = {
   portfolio: ExecutivePortfolioScope;
+  search: string;
   status: string;
   lead: string;
   priority: string;
@@ -29,6 +30,7 @@ export type ExecutivePortfolioProject = {
   id: string;
   code: string;
   name: string;
+  description: string;
   status: string;
   health: string;
   priority: string | null;
@@ -46,6 +48,7 @@ export type ExecutivePortfolioProject = {
   delivery_progress_pct: number | string;
   milestones_due: number;
   milestones_overdue: number;
+  updated_at: string;
 };
 
 export type ExecutiveOverview = {
@@ -60,6 +63,7 @@ export type ExecutiveOverview = {
     completion_rate_pct: number | string;
   };
   risks: { total: number; open: number; high_likelihood: number; high_impact: number; high_severity: number };
+  requiring_attention: number;
   financial_summary: ExecutiveFinancialSummary[];
   top_at_risk_projects: Array<{
     id: string;
@@ -78,4 +82,44 @@ export type ExecutivePortfolioResponse = {
   page: number;
   page_size: number;
   total: number;
+};
+
+export type ExecutiveProjectDetail = {
+  project: ExecutivePortfolioProject;
+  phases: Array<{
+    id: string;
+    name: string;
+    status: string;
+    start_date: string | null;
+    end_date: string | null;
+    budget_allocated: number | string;
+    budget_spent: number | string;
+    total_tasks: number;
+    completed_tasks: number;
+    progress_pct: number | string;
+  }>;
+  milestones: Array<{
+    id: string;
+    name: string;
+    target_date: string | null;
+    actual_date: string | null;
+    status: string;
+    phase_id: string | null;
+    is_overdue: boolean;
+    is_upcoming: boolean;
+  }>;
+  risks: Array<{
+    id: string;
+    item_type: string;
+    title: string;
+    likelihood: string;
+    impact: string;
+    status: string;
+    mitigation: string | null;
+    owner_id: string | null;
+    owner_name: string | null;
+    updated_at: string;
+  }>;
+  financial_summary: ExecutiveFinancialSummary;
+  workspace: { path: string; project_id: string };
 };
