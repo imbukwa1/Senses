@@ -40,6 +40,7 @@ class UserResponse(BaseModel):
     id: UUID
     name: str
     email: EmailStr
+    system_role: str | None = None
 
 
 @dataclass(frozen=True)
@@ -47,6 +48,7 @@ class AuthenticatedUser:
     id: UUID
     name: str
     email: str
+    system_role: str | None = None
 
 
 def hash_password(password: str) -> str:
@@ -129,7 +131,7 @@ def verify_access_token(token: str, settings: Settings) -> UUID:
 def authenticate_user(session: DatabaseSession, email: str, password: str) -> AuthenticatedUser | None:
     row = session.fetch_one(
         """
-        SELECT users.id, users.name, users.email, user_credentials.password_hash
+        SELECT users.id, users.name, users.email, users.system_role, user_credentials.password_hash
         FROM users
         JOIN user_credentials ON user_credentials.user_id = users.id
         WHERE users.email = %s
@@ -139,18 +141,18 @@ def authenticate_user(session: DatabaseSession, email: str, password: str) -> Au
     if row is None or not verify_password(password, row["password_hash"]):
         return None
 
-    return AuthenticatedUser(id=row["id"], name=row["name"], email=row["email"])
+    return AuthenticatedUser(id=row["id"], name=row["name"], email=row["email"], system_role=row["system_role"])
 
 
 def load_user(session: DatabaseSession, user_id: UUID) -> AuthenticatedUser | None:
     row = session.fetch_one(
-        "SELECT id, name, email FROM users WHERE id = %s",
+        "SELECT id, name, email, system_role FROM users WHERE id = %s",
         (user_id,),
     )
     if row is None:
         return None
 
-    return AuthenticatedUser(id=row["id"], name=row["name"], email=row["email"])
+    return AuthenticatedUser(id=row["id"], name=row["name"], email=row["email"], system_role=row["system_role"])
 
 
 def get_current_user(
@@ -188,7 +190,7 @@ def login(request: Request, payload: LoginRequest) -> TokenResponse:
 
 @router.get("/me", response_model=UserResponse)
 def read_me(current_user: AuthenticatedUser = Depends(get_current_user)) -> UserResponse:
-    return UserResponse(id=current_user.id, name=current_user.name, email=current_user.email)
+    return UserResponse(id=current_user.id, name=current_user.name, email=current_user.email, system_role=current_user.system_role)
 
 
 def raise_unauthorized() -> None:

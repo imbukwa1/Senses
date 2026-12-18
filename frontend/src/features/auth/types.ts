@@ -13,4 +13,5 @@ export type AuthenticatedUser = {
   id: string;
   name: string;
   email: string;
+  system_role: string | null;
 };

@@ -1,4 +1,4 @@
-import { CalendarDays, ClipboardCheck, FolderKanban, Home } from "lucide-react";
+import { BarChart3, CalendarDays, ClipboardCheck, FolderKanban, Home, Layers3 } from "lucide-react";
 import type { ComponentType, SVGProps } from "react";
 
 export type NavigationItem = {
@@ -30,4 +30,9 @@ export const navigationItems: NavigationItem[] = [
     to: "/team-calendar",
     icon: CalendarDays,
   },
+];
+
+export const executiveNavigationItems: NavigationItem[] = [
+  { label: "Executive Overview", to: "/executive/overview", icon: BarChart3 },
+  { label: "Project Portfolio", to: "/executive/portfolio", icon: Layers3 },
 ];
