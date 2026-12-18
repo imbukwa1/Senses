@@ -5,14 +5,12 @@ import { LoadingState } from "@/components/common/loading-state";
 import { AppShell } from "@/components/layout/app-shell";
 import { ProtectedRoute } from "@/features/auth/protected-route";
 import { ProjectsHeaderActions } from "@/features/projects/project-header-actions";
+import { MyWorkPage } from "@/pages/my-work-page";
+import { ProjectDetailPlaceholderPage } from "@/pages/project-detail-placeholder-page";
 
 const LoginPage = lazy(() => import("@/pages/login-page").then((module) => ({ default: module.LoginPage })));
 const AttentionPage = lazy(() => import("@/pages/attention-page").then((module) => ({ default: module.AttentionPage })));
-const ProjectDetailPlaceholderPage = lazy(() =>
-  import("@/pages/project-detail-placeholder-page").then((module) => ({ default: module.ProjectDetailPlaceholderPage })),
-);
 const HomePage = lazy(() => import("@/pages/placeholders/home-page").then((module) => ({ default: module.HomePage })));
-const MyWorkPage = lazy(() => import("@/pages/my-work-page").then((module) => ({ default: module.MyWorkPage })));
 const TeamCalendarPage = lazy(() => import("@/pages/team-calendar-page").then((module) => ({ default: module.TeamCalendarPage })));
 const NotFoundPage = lazy(() => import("@/pages/placeholders/not-found-page").then((module) => ({ default: module.NotFoundPage })));
 const ProjectsPage = lazy(() => import("@/pages/placeholders/projects-page").then((module) => ({ default: module.ProjectsPage })));
