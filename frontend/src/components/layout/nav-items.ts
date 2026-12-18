@@ -35,4 +35,5 @@ export const navigationItems: NavigationItem[] = [
 export const executiveNavigationItems: NavigationItem[] = [
   { label: "Executive Overview", to: "/executive/overview", icon: BarChart3 },
   { label: "Project Portfolio", to: "/executive/portfolio", icon: Layers3 },
+  { label: "Team Calendar", to: "/team-calendar", icon: CalendarDays },
 ];

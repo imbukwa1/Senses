@@ -28,7 +28,7 @@ export function ExecutiveOverviewPage() {
   if (isLoading && !overview.data) return <LoadingState label="Loading executive portfolio" />;
   if (overview.isError || portfolio.isError) {
     const error = overview.error ?? portfolio.error;
-    return <ErrorState title={error instanceof ApiError && error.status === 403 ? "Executive access required" : "Executive dashboard could not be loaded"} message={userFacingErrorMessage(error, { forbidden: "This dashboard is available only to Executive Management users." })} />;
+    return <ExecutiveOverviewError error={error} onRetry={() => { void overview.refetch(); void portfolio.refetch(); }} />;
   }
 
   const data = overview.data;
@@ -98,3 +98,4 @@ function formatNumber(value: number | string) { const number = Number(value); re
 function displayUnavailable(value: number | string | null) { return value === null ? "Not Available" : formatNumber(value); }
 function EmptyMessage({ message }: { message: string }) { return <p className="rounded-md border border-dashed border-[#000000]/20 p-5 text-sm text-[#000000]/60">{message}</p>; }
 function activeFilterContext(filters: ExecutiveFilters) { const entries = Object.entries(filters).filter(([, value]) => value); return entries.length === 0 ? "All projects" : entries.map(([key, value]) => `${key.replaceAll("_", " ")}: ${value}`).join(" · "); }
+function ExecutiveOverviewError({ error, onRetry }: { error: Error | null; onRetry: () => void }) { const accessError = error instanceof ApiError && (error.status === 401 || error.status === 403); return <div className="space-y-3"><ErrorState title={accessError ? (error.status === 401 ? "Executive session required" : "Executive access required") : "Executive dashboard could not be loaded"} message={userFacingErrorMessage(error, { unauthenticated: "Your session has expired. Please sign in again.", forbidden: "This dashboard is available only to Executive Management users.", server: "The Executive Management service is unavailable. Please try again." })} /><Button type="button" variant="outline" onClick={onRetry}>Retry</Button></div>; }

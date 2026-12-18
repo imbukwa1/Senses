@@ -30,7 +30,7 @@ export function MobileNav() {
               <span className="sr-only">Close navigation</span>
             </Dialog.Close>
           </div>
-          <nav aria-label="Mobile primary navigation" className="space-y-1 px-3 py-4">
+          {!canViewExecutive ? <nav aria-label="Mobile primary navigation" className="space-y-1 px-3 py-4">
             {navigationItems.map((item) => (
               <Dialog.Close asChild key={item.to}>
                 <NavLink
@@ -48,7 +48,7 @@ export function MobileNav() {
                 </NavLink>
               </Dialog.Close>
             ))}
-          </nav>
+          </nav> : null}
           {canViewExecutive ? <div className="border-t border-white/10 px-5 pb-2 pt-4 text-[10px] font-bold uppercase tracking-[0.16em] text-white/65">Executive Management</div> : null}
           {canViewExecutive ? <nav aria-label="Mobile Executive Management navigation" className="space-y-1 px-3">{executiveNavigationItems.map((item) => <Dialog.Close asChild key={item.to}><NavLink to={item.to} end={item.end} className={({ isActive }) => cn("flex h-11 items-center gap-3 rounded-md px-3 text-sm font-medium text-white/85 outline-none transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/50", isActive && "bg-white/15 text-white")}><item.icon className="size-4" aria-hidden="true" /><span>{item.label}</span></NavLink></Dialog.Close>)}</nav> : null}
           <button type="button" onClick={logout} className="mx-3 mt-auto mb-5 flex h-11 items-center gap-3 rounded-lg px-3 text-left text-sm font-medium text-white/85 hover:bg-white/10 hover:text-white">

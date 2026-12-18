@@ -13,14 +13,14 @@ type LoginLocationState = {
 };
 
 export function LoginPage() {
-  const { status } = useAuth();
+  const { status, user } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const state = location.state as LoginLocationState | null;
   const redirectTo = state?.from?.pathname && state.from.pathname !== "/login" ? state.from.pathname : "/";
 
   if (status === "authenticated") {
-    return <Navigate replace to={redirectTo} />;
+    return <Navigate replace to={user?.system_role === "executive_management" ? "/executive/overview" : redirectTo} />;
   }
 
   if (status === "loading") {
@@ -47,7 +47,7 @@ export function LoginPage() {
             Your session expired. Sign in again to continue.
           </div>
         ) : null}
-        <LoginForm onSuccess={() => navigate(redirectTo, { replace: true })} />
+        <LoginForm onSuccess={() => navigate(user?.system_role === "executive_management" ? "/executive/overview" : redirectTo, { replace: true })} />
       </section>
     </main>
   );

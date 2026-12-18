@@ -137,12 +137,12 @@ def get_executive_overview(
         SELECT
           COUNT(*) FILTER (WHERE target_date BETWEEN %s AND %s) AS due_in_period,
           COUNT(*) FILTER (
-            WHERE status = 'Complete'
+            WHERE project_milestones.status = 'Complete'
               AND target_date BETWEEN %s AND %s
               AND COALESCE(actuals.actual_date, project_milestones.actual_date) <= target_date
           ) AS completed_on_time,
-          COUNT(*) FILTER (WHERE target_date < CURRENT_DATE AND status <> 'Complete') AS overdue,
-          COUNT(*) FILTER (WHERE target_date BETWEEN %s AND %s AND status = 'Complete') AS completed_in_period
+          COUNT(*) FILTER (WHERE target_date < CURRENT_DATE AND project_milestones.status <> 'Complete') AS overdue,
+          COUNT(*) FILTER (WHERE target_date BETWEEN %s AND %s AND project_milestones.status = 'Complete') AS completed_in_period
         FROM project_milestones
         JOIN projects ON projects.id = project_milestones.project_id
         LEFT JOIN actuals ON actuals.milestone_id = project_milestones.id
@@ -155,10 +155,10 @@ def get_executive_overview(
         {project_filter}
         SELECT
           COUNT(*) AS total,
-          COUNT(*) FILTER (WHERE status NOT IN ('Mitigated', 'Closed')) AS open,
-          COUNT(*) FILTER (WHERE status NOT IN ('Mitigated', 'Closed') AND likelihood = 'High') AS high_likelihood,
-          COUNT(*) FILTER (WHERE status NOT IN ('Mitigated', 'Closed') AND impact = 'High') AS high_impact,
-          COUNT(*) FILTER (WHERE status NOT IN ('Mitigated', 'Closed') AND likelihood = 'High' AND impact = 'High') AS high_severity
+          COUNT(*) FILTER (WHERE project_risks_issues.status NOT IN ('Mitigated', 'Closed')) AS open,
+          COUNT(*) FILTER (WHERE project_risks_issues.status NOT IN ('Mitigated', 'Closed') AND project_risks_issues.likelihood = 'High') AS high_likelihood,
+          COUNT(*) FILTER (WHERE project_risks_issues.status NOT IN ('Mitigated', 'Closed') AND project_risks_issues.impact = 'High') AS high_impact,
+          COUNT(*) FILTER (WHERE project_risks_issues.status NOT IN ('Mitigated', 'Closed') AND project_risks_issues.likelihood = 'High' AND project_risks_issues.impact = 'High') AS high_severity
         FROM project_risks_issues
         JOIN projects ON projects.id = project_risks_issues.project_id
         WHERE projects.archived_at IS NULL AND projects.id IN (SELECT id FROM eligible_projects)
@@ -248,15 +248,16 @@ def list_executive_portfolio(
         SELECT project_health.id, project_health.code, project_health.name, project_health.description, project_health.status,
           project_health.health, project_health.priority, project_health.project_lead_id,
           users.name AS project_lead_name, project_health.funder_partner, NULL::text AS department,
-          project_health.start_date, project_health.end_date, project_health.updated_at, project_health.currency,
-          project_health.budget_allocated AS approved,
+          project_health.start_date, project_health.end_date, project_health.updated_at, projects.currency,
+          projects.budget_allocated AS approved,
           COALESCE(finance.actual_spend, 0) AS actual_spend,
-          project_health.budget_allocated - COALESCE(finance.actual_spend, 0) AS remaining,
-          CASE WHEN project_health.budget_allocated > 0 THEN COALESCE(finance.actual_spend, 0) / project_health.budget_allocated * 100 ELSE 0 END AS utilisation_pct,
+          projects.budget_allocated - COALESCE(finance.actual_spend, 0) AS remaining,
+          CASE WHEN projects.budget_allocated > 0 THEN COALESCE(finance.actual_spend, 0) / projects.budget_allocated * 100 ELSE 0 END AS utilisation_pct,
           COALESCE(progress.progress_pct, 0) AS delivery_progress_pct,
           COALESCE(milestones.milestones_due, 0) AS milestones_due,
           COALESCE(milestones.milestones_overdue, 0) AS milestones_overdue
         FROM project_health
+        JOIN projects ON projects.id = project_health.id
         JOIN users ON users.id = project_health.project_lead_id
         LEFT JOIN LATERAL (SELECT SUM(actual_spend) AS actual_spend FROM project_milestone_finance WHERE project_id = project_health.id) finance ON TRUE
         LEFT JOIN LATERAL (SELECT AVG(CASE WHEN tasks.status = 'Completed' THEN 100 WHEN tasks.status = 'In Progress' THEN 50 ELSE 0 END) AS progress_pct FROM phases JOIN tasks ON tasks.phase_id = phases.id WHERE phases.project_id = project_health.id AND phases.archived_at IS NULL) progress ON TRUE
@@ -420,9 +421,9 @@ def _portfolio_order(sort_by: str, sort_order: str) -> str:
         "start_date": "project_health.start_date",
         "end_date": "project_health.end_date",
         "progress": "COALESCE(progress.progress_pct, 0)",
-        "approved": "project_health.budget_allocated",
+        "approved": "projects.budget_allocated",
         "actual_spend": "COALESCE(finance.actual_spend, 0)",
-        "utilisation_pct": "CASE WHEN project_health.budget_allocated > 0 THEN COALESCE(finance.actual_spend, 0) / project_health.budget_allocated ELSE 0 END",
+        "utilisation_pct": "CASE WHEN projects.budget_allocated > 0 THEN COALESCE(finance.actual_spend, 0) / projects.budget_allocated ELSE 0 END",
     }
     direction = "DESC" if sort_order == "desc" else "ASC"
     return f"{columns[sort_by]} {direction}, project_health.name ASC"
@@ -432,13 +433,13 @@ def _portfolio_project_query(where: str) -> str:
     return f"""
     SELECT project_health.id, project_health.code, project_health.name, project_health.description, project_health.status, project_health.health,
       project_health.priority, project_health.project_lead_id, users.name AS project_lead_name, project_health.funder_partner, NULL::text AS department,
-      project_health.start_date, project_health.end_date, project_health.updated_at, project_health.currency, project_health.budget_allocated AS approved,
-      COALESCE(finance.actual_spend, 0) AS actual_spend, project_health.budget_allocated - COALESCE(finance.actual_spend, 0) AS remaining,
-      CASE WHEN project_health.budget_allocated > 0 THEN COALESCE(finance.actual_spend, 0) / project_health.budget_allocated * 100 ELSE 0 END AS utilisation_pct,
+      project_health.start_date, project_health.end_date, project_health.updated_at, projects.currency, projects.budget_allocated AS approved,
+      COALESCE(finance.actual_spend, 0) AS actual_spend, projects.budget_allocated - COALESCE(finance.actual_spend, 0) AS remaining,
+      CASE WHEN projects.budget_allocated > 0 THEN COALESCE(finance.actual_spend, 0) / projects.budget_allocated * 100 ELSE 0 END AS utilisation_pct,
       COALESCE(progress.progress_pct, 0) AS delivery_progress_pct,
       COALESCE(milestones.milestones_due, 0) AS milestones_due,
       COALESCE(milestones.milestones_overdue, 0) AS milestones_overdue
-    FROM project_health JOIN users ON users.id = project_health.project_lead_id
+    FROM project_health JOIN projects ON projects.id = project_health.id JOIN users ON users.id = project_health.project_lead_id
     LEFT JOIN LATERAL (SELECT SUM(actual_spend) AS actual_spend FROM project_milestone_finance WHERE project_id = project_health.id) finance ON TRUE
     LEFT JOIN LATERAL (SELECT AVG(CASE WHEN tasks.status = 'Completed' THEN 100 WHEN tasks.status = 'In Progress' THEN 50 ELSE 0 END) AS progress_pct FROM phases JOIN tasks ON tasks.phase_id = phases.id WHERE phases.project_id = project_health.id AND phases.archived_at IS NULL) progress ON TRUE
     LEFT JOIN LATERAL (SELECT COUNT(*) FILTER (WHERE target_date BETWEEN CURRENT_DATE AND CURRENT_DATE + 30) AS milestones_due, COUNT(*) FILTER (WHERE target_date < CURRENT_DATE AND status <> 'Complete') AS milestones_overdue FROM project_milestones WHERE project_id = project_health.id) milestones ON TRUE

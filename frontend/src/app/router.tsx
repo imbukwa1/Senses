@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { createBrowserRouter } from "react-router-dom";
+import { createBrowserRouter, Navigate } from "react-router-dom";
 
 import { LoadingState } from "@/components/common/loading-state";
 import { ErrorBoundary } from "@/components/common/error-boundary";
@@ -9,6 +9,7 @@ import { ProjectsHeaderActions } from "@/features/projects/project-header-action
 import { MyWorkPage } from "@/pages/my-work-page";
 import { ProjectDetailPlaceholderPage } from "@/pages/project-detail-placeholder-page";
 import { ExecutiveRoute } from "@/features/executive/executive-route";
+import { useAuth } from "@/features/auth/hooks";
 
 const LoginPage = lazy(() => import("@/pages/login-page").then((module) => ({ default: module.LoginPage })));
 const AttentionPage = lazy(() => import("@/pages/attention-page").then((module) => ({ default: module.AttentionPage })));
@@ -26,6 +27,12 @@ function RouteLoader({ children }: { children: React.ReactNode }) {
 
 function ExecutiveLazyRoute({ children }: { children: React.ReactNode }) {
   return <ErrorBoundary><RouteLoader>{children}</RouteLoader></ErrorBoundary>;
+}
+
+function RootLanding() {
+  const { user } = useAuth();
+  if (user?.system_role === "executive_management") return <Navigate replace to="/executive/overview" />;
+  return <RouteLoader><HomePage /></RouteLoader>;
 }
 
 export const router = createBrowserRouter([
@@ -48,9 +55,7 @@ export const router = createBrowserRouter([
       {
         index: true,
         element: (
-          <RouteLoader>
-            <HomePage />
-          </RouteLoader>
+          <RootLanding />
         ),
         handle: {
           title: "Dashboard",

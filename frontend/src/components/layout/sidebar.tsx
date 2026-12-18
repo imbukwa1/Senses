@@ -18,17 +18,9 @@ export function Sidebar() {
           <p className="truncate text-xs text-white/75">Community, connected</p>
         </div>
       </div>
-      <div className="px-5 pb-2 pt-7 text-[10px] font-bold uppercase tracking-[0.16em] text-white/65">Workspace</div>
-      <nav aria-label="Primary navigation" className="flex-1 space-y-1 px-3">
-        {navigationItems.map((item) => (
-          <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => cn("flex h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-white/85 outline-none transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/50", isActive && "bg-white/15 text-white shadow-sm")}>
-            <item.icon className="size-4" aria-hidden="true" />
-            <span>{item.label}</span>
-          </NavLink>
-        ))}
-      </nav>
-      {canViewExecutive ? <div className="mt-5 border-t border-white/10 px-5 pb-2 pt-5 text-[10px] font-bold uppercase tracking-[0.16em] text-white/65">Executive Management</div> : null}
-      {canViewExecutive ? <nav aria-label="Executive Management navigation" className="space-y-1 px-3">{executiveNavigationItems.map((item) => <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => cn("flex h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-white/85 outline-none transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/50", isActive && "bg-white/15 text-white")}><item.icon className="size-4" aria-hidden="true" /><span>{item.label}</span></NavLink>)}</nav> : null}
+      {!canViewExecutive ? <><div className="px-5 pb-2 pt-7 text-[10px] font-bold uppercase tracking-[0.16em] text-white/65">Workspace</div><nav aria-label="Primary navigation" className="flex-1 space-y-1 px-3">{navigationItems.map((item) => <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => cn("flex h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-white/85 outline-none transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/50", isActive && "bg-white/15 text-white shadow-sm")}><item.icon className="size-4" aria-hidden="true" /><span>{item.label}</span></NavLink>)}</nav></> : null}
+      {canViewExecutive ? <div className="px-5 pb-2 pt-7 text-[10px] font-bold uppercase tracking-[0.16em] text-white/65">Executive Management</div> : null}
+      {canViewExecutive ? <nav aria-label="Executive Management navigation" className="flex-1 space-y-1 px-3">{executiveNavigationItems.map((item) => <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => cn("flex h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-white/85 outline-none transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/50", isActive && "bg-white/15 text-white")}><item.icon className="size-4" aria-hidden="true" /><span>{item.label}</span></NavLink>)}</nav> : null}
       <nav aria-label="Secondary navigation" className="space-y-1 px-3 pb-4">
         <button type="button" onClick={logout} className="flex h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium text-white/85 outline-none transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/50">
           <span className="w-4 text-center">↪</span><span>Logout</span>
