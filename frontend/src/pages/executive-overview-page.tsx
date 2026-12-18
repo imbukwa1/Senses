@@ -40,14 +40,14 @@ export function ExecutiveOverviewPage() {
   const updatedAt = overview.dataUpdatedAt ? new Date(overview.dataUpdatedAt).toLocaleString() : "Not available";
 
   return (
-    <section className="space-y-6">
+    <section id="executive-overview-dashboard" className="space-y-6">
       <header className="flex flex-col gap-4 rounded-md border border-black bg-white p-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#FF0000]">Senses Hub</p>
           <h2 className="mt-2 text-3xl font-bold tracking-tight text-[#000000]">Executive Portfolio Dashboard</h2>
-          <p className="mt-2 text-sm text-[#000000]/65">Portfolio oversight using live operational and approved financial data.</p>
+          <p className="mt-2 text-sm text-[#000000]/65">Portfolio oversight using live operational and approved financial data.</p><div className="print-only mt-3 text-xs text-[#000000]/70"><p>Reporting period: {filters.period_start || "Current reporting period"} to {filters.period_end || "Current reporting period"}</p><p>Generated: {new Date().toLocaleString()}</p><p>Filters: {activeFilterContext(filters)}</p></div>
         </div>
-        <div className="flex items-center gap-2 text-xs text-[#000000]/60"><span>Last updated: {updatedAt}</span><Button type="button" variant="outline" size="sm" disabled title="PDF export will be available in Phase 5"><Download className="size-4" aria-hidden="true" />Export PDF</Button></div>
+        <div className="print-hidden flex items-center gap-2 text-xs text-[#000000]/60"><span>Last updated: {updatedAt}</span><Button type="button" variant="outline" size="sm" onClick={() => window.print()} data-testid="export-executive-pdf"><Download className="size-4" aria-hidden="true" />Export PDF</Button></div>
       </header>
 
       <FilterBar filters={filters} onChange={updateFilter} onReset={() => setFilters(initialFilters)} />
@@ -97,3 +97,4 @@ function healthRank(health: string) { return health === "Delayed" ? 0 : health =
 function formatNumber(value: number | string) { const number = Number(value); return Number.isFinite(number) ? number.toLocaleString(undefined, { maximumFractionDigits: 2 }) : "Not Available"; }
 function displayUnavailable(value: number | string | null) { return value === null ? "Not Available" : formatNumber(value); }
 function EmptyMessage({ message }: { message: string }) { return <p className="rounded-md border border-dashed border-[#000000]/20 p-5 text-sm text-[#000000]/60">{message}</p>; }
+function activeFilterContext(filters: ExecutiveFilters) { const entries = Object.entries(filters).filter(([, value]) => value); return entries.length === 0 ? "All projects" : entries.map(([key, value]) => `${key.replaceAll("_", " ")}: ${value}`).join(" · "); }

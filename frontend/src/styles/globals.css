@@ -51,4 +51,49 @@
     @apply bg-background text-foreground antialiased;
     background-image: none;
   }
+
+  .print-only {
+    display: none;
+  }
+}
+
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 12mm;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  #executive-overview-dashboard,
+  #executive-overview-dashboard * {
+    visibility: visible !important;
+  }
+
+  #executive-overview-dashboard {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    padding: 0;
+    color: #000000;
+    background: #ffffff;
+  }
+
+  #executive-overview-dashboard .print-hidden {
+    display: none !important;
+  }
+
+  #executive-overview-dashboard .print-only {
+    display: block !important;
+  }
+
+  #executive-overview-dashboard .shadow-soft {
+    box-shadow: none !important;
+  }
+
+  #executive-overview-dashboard table {
+    font-size: 9px;
+  }
 }
