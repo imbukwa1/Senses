@@ -9,6 +9,7 @@ from app.dependencies import get_authenticated_db_session
 
 PROJECT_ACCESS_DENIED_DETAIL = "Project access denied"
 PROJECT_PM_REQUIRED_DETAIL = "Project PM role is required"
+PROJECT_MEMBER_REQUIRED_DETAIL = "Project membership is required"
 EXECUTIVE_ACCESS_DENIED_DETAIL = "Executive management role is required"
 
 
@@ -139,6 +140,19 @@ def ensure_project_pm(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=PROJECT_PM_REQUIRED_DETAIL,
+        )
+
+
+def ensure_project_member(
+    session: DatabaseSession,
+    user_id: UUID,
+    project_id: UUID,
+) -> None:
+    """Allow collaborative writes for any active member of the project."""
+    if fetch_project_member_role(session, user_id, project_id) is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=PROJECT_MEMBER_REQUIRED_DETAIL,
         )
 
 

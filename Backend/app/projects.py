@@ -13,6 +13,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.access import (
     ensure_project_access,
+    ensure_project_member,
     ensure_project_pm,
     fetch_accessible_project,
     fetch_accessible_projects,
@@ -724,6 +725,10 @@ class ProjectSetupRiskIssueCreateRequest(BaseModel):
     mitigation: str | None = None
     owner_id: UUID | None = None
     status: ProjectSetupRiskStatus = "Open"
+
+
+class ProjectSetupRiskIssueUpdateRequest(ProjectSetupRiskIssueCreateRequest):
+    pass
 
 
 class ProjectSetupAssumptionConstraintCreateRequest(BaseModel):
@@ -1504,9 +1509,9 @@ async def upload_project_file(
             ensure_task_file_upload_allowed(session, current_user.id, project_id, task, file_category)
         elif phase_id is not None:
             fetch_project_phase_or_404(session, project_id, phase_id)
-            ensure_project_pm(session, current_user.id, project_id)
+            ensure_project_member(session, current_user.id, project_id)
         else:
-            ensure_project_pm(session, current_user.id, project_id)
+            ensure_project_member(session, current_user.id, project_id)
 
     content = await file.read()
     if len(content) == 0:
@@ -2141,7 +2146,7 @@ def update_project_setup_work_plan(
     session: DatabaseSession = Depends(get_authenticated_db_session),
 ) -> ProjectSetupResponse:
     ensure_project_access(session, current_user.id, project_id)
-    ensure_project_pm(session, current_user.id, project_id)
+    ensure_project_member(session, current_user.id, project_id)
     if payload.end_date < payload.start_date:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Planned completion cannot be before planned start")
     if fetch_project_setup_project(session, project_id) is None:
@@ -2177,7 +2182,7 @@ def create_project_setup_work_plan_entry(
     session: DatabaseSession = Depends(get_authenticated_db_session),
 ) -> ProjectSetupWorkPlanEntryResponse:
     ensure_project_access(session, current_user.id, project_id)
-    ensure_project_pm(session, current_user.id, project_id)
+    ensure_project_member(session, current_user.id, project_id)
     validate_work_plan_entry_payload(session, project_id, payload)
     row = session.fetch_one(
         """
@@ -2200,8 +2205,10 @@ def update_project_setup_work_plan_entry(
     session: DatabaseSession = Depends(get_authenticated_db_session),
 ) -> ProjectSetupWorkPlanEntryResponse:
     ensure_project_access(session, current_user.id, project_id)
-    ensure_project_pm(session, current_user.id, project_id)
-    fetch_project_setup_work_plan_entry(session, project_id, entry_id)
+    ensure_project_member(session, current_user.id, project_id)
+    entry = fetch_project_setup_work_plan_entry(session, project_id, entry_id)
+    if entry["created_by"] != current_user.id:
+        ensure_project_pm(session, current_user.id, project_id)
     validate_work_plan_entry_payload(session, project_id, payload)
     session.execute(
         """
@@ -2382,8 +2389,22 @@ def update_project_setup_milestone(
     session: DatabaseSession = Depends(get_authenticated_db_session),
 ) -> ProjectSetupMilestoneResponse:
     ensure_project_access(session, current_user.id, project_id)
-    ensure_project_pm(session, current_user.id, project_id)
-    fetch_project_setup_milestone_or_404(session, project_id, milestone_id)
+    ensure_project_member(session, current_user.id, project_id)
+    current_milestone = fetch_project_setup_milestone_or_404(session, project_id, milestone_id)
+    if fetch_project_member_role(session, current_user.id, project_id) != "PM":
+        non_date_fields_changed = (
+            payload.phase_id != current_milestone["phase_id"]
+            or payload.name.strip() != current_milestone["name"]
+            or payload.description != current_milestone["description"]
+            or payload.timeframe != current_milestone["timeframe"]
+            or payload.responsible != current_milestone["responsible"]
+            or payload.deliverable != current_milestone["deliverable"]
+            or payload.target_date != current_milestone["target_date"]
+            or payload.responsible_user_id != current_milestone["responsible_user_id"]
+            or payload.status != current_milestone["status"]
+        )
+        if non_date_fields_changed:
+            ensure_project_pm(session, current_user.id, project_id)
     if payload.phase_id is not None:
         ensure_phase_in_project(session, project_id, payload.phase_id)
     if payload.responsible_user_id is not None and payload.responsible is None:
@@ -2566,7 +2587,7 @@ def create_project_setup_risk_issue(
     session: DatabaseSession = Depends(get_authenticated_db_session),
 ) -> ProjectSetupRiskIssueResponse:
     ensure_project_access(session, current_user.id, project_id)
-    ensure_project_pm(session, current_user.id, project_id)
+    ensure_project_member(session, current_user.id, project_id)
     if payload.owner_id is not None:
         fetch_project_member(session, project_id, payload.owner_id)
     title = payload.title.strip()
@@ -2593,6 +2614,45 @@ def create_project_setup_risk_issue(
         ),
     )
     return project_setup_risk_issue_to_response(fetch_project_setup_risk_issue_or_404(session, project_id, row["id"]))
+
+
+@router.patch("/{project_id}/setup/risks-issues/{risk_issue_id}", response_model=ProjectSetupRiskIssueResponse)
+def update_project_setup_risk_issue(
+    project_id: UUID,
+    risk_issue_id: UUID,
+    payload: ProjectSetupRiskIssueUpdateRequest,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    session: DatabaseSession = Depends(get_authenticated_db_session),
+) -> ProjectSetupRiskIssueResponse:
+    ensure_project_access(session, current_user.id, project_id)
+    risk_issue = fetch_project_setup_risk_issue_or_404(session, project_id, risk_issue_id)
+    if risk_issue["created_by"] != current_user.id:
+        ensure_project_pm(session, current_user.id, project_id)
+    if payload.owner_id is not None:
+        fetch_project_member(session, project_id, payload.owner_id)
+    title = payload.title.strip()
+    if not title:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Risk or issue is required")
+    session.execute(
+        """
+        UPDATE project_risks_issues
+        SET item_type = %s, title = %s, likelihood = %s, impact = %s,
+            mitigation = %s, owner_id = %s, status = %s, updated_at = NOW()
+        WHERE project_id = %s AND id = %s
+        """,
+        (
+            payload.item_type,
+            title,
+            payload.likelihood,
+            payload.impact,
+            normalize_optional_text(payload.mitigation),
+            payload.owner_id,
+            payload.status,
+            project_id,
+            risk_issue_id,
+        ),
+    )
+    return project_setup_risk_issue_to_response(fetch_project_setup_risk_issue_or_404(session, project_id, risk_issue_id))
 
 
 @router.get("/{project_id}/setup/assumptions-constraints", response_model=list[ProjectSetupAssumptionConstraintResponse])
@@ -2996,7 +3056,7 @@ def create_project_setup_note(
     session: DatabaseSession = Depends(get_authenticated_db_session),
 ) -> ProjectSetupNoteResponse:
     ensure_project_access(session, current_user.id, project_id)
-    ensure_project_pm(session, current_user.id, project_id)
+    ensure_project_member(session, current_user.id, project_id)
     note = payload.note.strip()
     if not note:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Project setup note is required")
@@ -3658,7 +3718,7 @@ def create_checklist_item(
 ) -> ChecklistItemResponse:
     ensure_project_access(session, current_user.id, project_id)
     task = fetch_project_task_or_404(session, project_id, phase_id, task_id)
-    ensure_task_work_allowed(session, current_user.id, project_id, task)
+    ensure_project_member(session, current_user.id, project_id)
     item = session.fetch_one(
         """
         INSERT INTO task_deliverables (
@@ -5727,7 +5787,7 @@ def ensure_task_file_upload_allowed(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=TASK_FILE_UPLOAD_FORBIDDEN_DETAIL,
         )
-    if project_role == "PM":
+    if project_role in {"PM", "Team Member", "Finance"}:
         return
     if file_category == "work_submission" and (
         task["owner_id"] == user_id or fetch_task_supporter(session, task["id"], user_id) is not None

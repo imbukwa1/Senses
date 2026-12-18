@@ -20,6 +20,7 @@ import {
   deleteProjectSetupMilestone,
   createProjectSetupMonitoringReporting,
   createProjectSetupRiskIssue,
+  updateProjectSetupRiskIssue,
   createProjectSetupResource,
   createProjectSetupStakeholder,
   createProjectSetupApproval,
@@ -1061,6 +1062,23 @@ export function useCreateProjectSetupRiskIssueMutation(projectId: string) {
 
   return useMutation({
     mutationFn: (payload: ProjectSetupRiskIssuePayload) => createProjectSetupRiskIssue(requireToken(token), projectId, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: projectSetupRisksIssuesQueryKey(projectId) });
+      void queryClient.invalidateQueries({ queryKey: projectSetupQueryKey(projectId) });
+      void queryClient.invalidateQueries({ queryKey: projectDashboardQueryKey(projectId) });
+      void queryClient.invalidateQueries({ queryKey: attentionQueryKey });
+    },
+    onError: authFailureHandler(logout),
+  });
+}
+
+export function useUpdateProjectSetupRiskIssueMutation(projectId: string) {
+  const queryClient = useQueryClient();
+  const { logout, token } = useAuth();
+
+  return useMutation({
+    mutationFn: ({ riskIssueId, payload }: { riskIssueId: string; payload: ProjectSetupRiskIssuePayload }) =>
+      updateProjectSetupRiskIssue(requireToken(token), projectId, riskIssueId, payload),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: projectSetupRisksIssuesQueryKey(projectId) });
       void queryClient.invalidateQueries({ queryKey: projectSetupQueryKey(projectId) });

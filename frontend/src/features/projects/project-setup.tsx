@@ -16,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { userFacingErrorMessage } from "@/lib/api-errors";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/features/auth/hooks";
 
 import {
   useAddPhaseMemberMutation,
@@ -28,6 +29,7 @@ import {
   useUpdateProjectSetupMilestoneMutation,
   useCreateProjectSetupMonitoringReportingMutation,
   useCreateProjectSetupRiskIssueMutation,
+  useUpdateProjectSetupRiskIssueMutation,
   useCreateProjectSetupResourceMutation,
   useCreateProjectSetupStakeholderMutation,
   useCreateProjectSetupApprovalMutation,
@@ -83,6 +85,7 @@ import type {
   ProjectSetupMilestone,
   ProjectSetupMonitoringReportingPayload,
   ProjectSetupRiskIssuePayload,
+  ProjectSetupRiskIssue,
   ProjectSetupResourcePayload,
   ProjectSetupResourceType,
   ProjectSetup,
@@ -213,7 +216,7 @@ export function ProjectSetupPrompt({
   );
 }
 
-export function ProjectSetupPanel({ canEdit, dashboard, projectId }: { projectId: string; canEdit: boolean; dashboard: ProjectDashboard }) {
+export function ProjectSetupPanel({ canEdit, canCollaborate = canEdit, dashboard, projectId }: { projectId: string; canEdit: boolean; canCollaborate?: boolean; dashboard: ProjectDashboard }) {
   const setupQuery = useProjectSetupQuery(projectId);
   const membersQuery = useProjectMembersQuery(projectId, true);
   const updateDetails = useUpdateProjectSetupDetailsMutation(projectId);
@@ -317,6 +320,7 @@ export function ProjectSetupPanel({ canEdit, dashboard, projectId }: { projectId
           {updateDetails.error ? <p className="text-sm text-error">{userFacingErrorMessage(updateDetails.error, { action: "project setup" })}</p> : null}
           {renderFirstPassSection({
             activeSection,
+            canCollaborate,
             canEdit,
             isSaving: updateDetails.isPending,
             onMarkComplete,
@@ -349,6 +353,7 @@ function SetupProgress({ setup }: { setup: ProjectSetup }) {
 
 function renderFirstPassSection({
   activeSection,
+  canCollaborate,
   canEdit,
   dashboard,
   isSaving,
@@ -361,6 +366,7 @@ function renderFirstPassSection({
   statusPending,
 }: {
   activeSection: ProjectSetupSection;
+  canCollaborate: boolean;
   canEdit: boolean;
   dashboard: ProjectDashboard;
   isSaving: boolean;
@@ -411,7 +417,8 @@ function renderFirstPassSection({
   if (activeSection.key === "work_plan") {
     return (
       <WorkPlanForm
-        canEdit={canEdit}
+        canEdit={canCollaborate}
+        canManage={canEdit}
         phases={dashboard.phases}
         setup={setup}
       />
@@ -450,7 +457,7 @@ function renderFirstPassSection({
     return <Phase0ResourcesSection canEdit={canEdit} projectId={setup.project_id} />;
   }
   if (activeSection.key === "risks_issues") {
-    return <Phase0RisksIssuesSection canEdit={canEdit} members={members} projectId={setup.project_id} />;
+    return <Phase0RisksIssuesSection canEdit={canCollaborate} members={members} projectId={setup.project_id} />;
   }
   if (activeSection.key === "assumptions_constraints") {
     return <Phase0AssumptionsConstraintsSection canEdit={canEdit} projectId={setup.project_id} />;
@@ -464,8 +471,8 @@ function renderFirstPassSection({
   if (activeSection.key === "approvals_signoff") return <Phase0ApprovalsSection canEdit={canEdit} members={members} projectId={setup.project_id} />;
   if (activeSection.key === "change_management") return <Phase0ChangesSection canEdit={canEdit} members={members} projectId={setup.project_id} />;
   if (activeSection.key === "project_specific_information") return <Phase0SpecificInformationSection canEdit={canEdit} projectId={setup.project_id} />;
-  if (activeSection.key === "documents_attachments") return <Phase0DocumentsSection canEdit={canEdit} dashboard={dashboard} projectId={setup.project_id} />;
-  if (activeSection.key === "notes") return <Phase0NotesSection canEdit={canEdit} projectId={setup.project_id} />;
+  if (activeSection.key === "documents_attachments") return <Phase0DocumentsSection canEdit={canCollaborate} dashboard={dashboard} projectId={setup.project_id} />;
+  if (activeSection.key === "notes") return <Phase0NotesSection canEdit={canCollaborate} projectId={setup.project_id} />;
   return null;
 }
 
@@ -598,13 +605,14 @@ function ObjectivesForm({ canEdit, isSaving, onMarkComplete, onSave, setup, stat
   );
 }
 
-function WorkPlanForm({ canEdit, phases, setup }: Pick<FirstPassFormProps, "canEdit" | "setup"> & { phases: DashboardPhase[] }) {
+function WorkPlanForm({ canEdit, canManage, phases, setup }: Pick<FirstPassFormProps, "canEdit" | "setup"> & { canManage: boolean; phases: DashboardPhase[] }) {
   const details = setup.details.work_plan;
   const createEntry = useCreateProjectSetupWorkPlanEntryMutation(setup.project_id);
   const updateEntry = useUpdateProjectSetupWorkPlanEntryMutation(setup.project_id);
   const deleteEntry = useDeleteProjectSetupWorkPlanEntryMutation(setup.project_id);
   const [entryForm, setEntryForm] = useState<ProjectSetupWorkPlanEntryPayload>(() => emptyWorkPlanEntry(phases[0]?.id ?? ""));
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
+  const { user } = useAuth();
   const entries = details.entries;
 
   useEffect(() => {
@@ -652,7 +660,7 @@ function WorkPlanForm({ canEdit, phases, setup }: Pick<FirstPassFormProps, "canE
           {createEntry.error || updateEntry.error || deleteEntry.error ? <p className="text-sm text-error">{userFacingErrorMessage(createEntry.error ?? updateEntry.error ?? deleteEntry.error, { action: "Work Plan entry" })}</p> : null}
           <div className="flex flex-wrap gap-2"><Button type="submit" disabled={entryPending || !entryForm.phase_id || !entryForm.activity.trim()}><Save className="size-4" aria-hidden="true" />{editingEntryId ? "Save Entry" : "Add Entry"}</Button>{editingEntryId ? <Button type="button" variant="outline" onClick={resetEntryForm} disabled={entryPending}>Cancel</Button> : null}</div>
         </form> : null}
-        {entries.length === 0 ? <EmptyState title="No scheduled Work Plan entries." /> : <div className="space-y-3">{entries.map((entry) => <div key={entry.id} className="rounded-md border p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><h4 className="font-semibold">{entry.name}</h4><p className="mt-1 text-sm text-muted-foreground">{formatSetupDate(entry.start_date)} {entry.start_date === entry.end_date ? "" : `→ ${formatSetupDate(entry.end_date)}`} · Phase: {entry.phase_name}</p></div>{canEdit ? <div className="flex gap-2"><Button type="button" variant="outline" size="sm" onClick={() => { setEditingEntryId(entry.id); setEntryForm({ name: entry.name, activity: entry.activity ?? "", details: entry.details, key_activities: entry.key_activities, start_date: entry.start_date, end_date: entry.end_date, phase_id: entry.phase_id }); }}><Edit className="size-4" aria-hidden="true" /> Edit</Button><Button type="button" variant="ghost" size="sm" onClick={() => void deleteEntry.mutateAsync(entry.id)} disabled={entryPending}><X className="size-4" aria-hidden="true" /> Remove</Button></div> : null}</div><dl className="mt-3 grid gap-3 text-sm md:grid-cols-3"><div><dt className="font-medium">Activity</dt><dd className="whitespace-pre-wrap text-muted-foreground">{entry.activity || "-"}</dd></div><div><dt className="font-medium">Details</dt><dd className="whitespace-pre-wrap text-muted-foreground">{entry.details}</dd></div><div><dt className="font-medium">Key Activities</dt><dd className="whitespace-pre-wrap text-muted-foreground">{entry.key_activities}</dd></div></dl></div>)}</div>}
+        {entries.length === 0 ? <EmptyState title="No scheduled Work Plan entries." /> : <div className="space-y-3">{entries.map((entry) => { const canEditEntry = entry.created_by === user?.id || canManage; return <div key={entry.id} className="rounded-md border p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><h4 className="font-semibold">{entry.name}</h4><p className="mt-1 text-sm text-muted-foreground">{formatSetupDate(entry.start_date)} {entry.start_date === entry.end_date ? "" : `→ ${formatSetupDate(entry.end_date)}`} · Phase: {entry.phase_name}</p></div>{canEditEntry ? <div className="flex gap-2"><Button type="button" variant="outline" size="sm" onClick={() => { setEditingEntryId(entry.id); setEntryForm({ name: entry.name, activity: entry.activity ?? "", details: entry.details, key_activities: entry.key_activities, start_date: entry.start_date, end_date: entry.end_date, phase_id: entry.phase_id }); }}><Edit className="size-4" aria-hidden="true" /> Edit</Button>{canManage ? <Button type="button" variant="ghost" size="sm" onClick={() => void deleteEntry.mutateAsync(entry.id)} disabled={entryPending}><X className="size-4" aria-hidden="true" /> Remove</Button> : null}</div> : null}</div><dl className="mt-3 grid gap-3 text-sm md:grid-cols-3"><div><dt className="font-medium">Activity</dt><dd className="whitespace-pre-wrap text-muted-foreground">{entry.activity || "-"}</dd></div><div><dt className="font-medium">Details</dt><dd className="whitespace-pre-wrap text-sm text-muted-foreground">{entry.details}</dd></div><div><dt className="font-medium">Key Activities</dt><dd className="whitespace-pre-wrap text-sm text-muted-foreground">{entry.key_activities}</dd></div></dl></div>; })}</div>}
       </div>
     </div>
   );
@@ -1316,6 +1324,9 @@ function Phase0MonitoringReportingSection({ canEdit, members, projectId }: { can
 function Phase0RisksIssuesSection({ canEdit, members, projectId }: { canEdit: boolean; members: ProjectMember[]; projectId: string }) {
   const risksQuery = useProjectSetupRisksIssuesQuery(projectId);
   const createRisk = useCreateProjectSetupRiskIssueMutation(projectId);
+  const updateRisk = useUpdateProjectSetupRiskIssueMutation(projectId);
+  const { user } = useAuth();
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<ProjectSetupRiskIssuePayload>({
     impact: "Medium",
     item_type: "Risk",
@@ -1328,12 +1339,23 @@ function Phase0RisksIssuesSection({ canEdit, members, projectId }: { canEdit: bo
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    await createRisk.mutateAsync({
+    const payload = {
       ...form,
       mitigation: form.mitigation?.trim() || null,
       title: form.title.trim(),
-    });
+    };
+    if (editingId) {
+      await updateRisk.mutateAsync({ riskIssueId: editingId, payload });
+    } else {
+      await createRisk.mutateAsync(payload);
+    }
+    setEditingId(null);
     setForm({ impact: "Medium", item_type: "Risk", likelihood: "Medium", mitigation: null, owner_id: null, status: "Open", title: "" });
+  }
+
+  function startEditing(item: ProjectSetupRiskIssue) {
+    setEditingId(item.id);
+    setForm({ item_type: item.item_type, title: item.title, likelihood: item.likelihood, impact: item.impact, mitigation: item.mitigation, owner_id: item.owner_id, status: item.status });
   }
 
   return (
@@ -1369,11 +1391,11 @@ function Phase0RisksIssuesSection({ canEdit, members, projectId }: { canEdit: bo
             </Select>
           </div>
           <SetupTextarea label="Mitigation" value={form.mitigation ?? ""} onChange={(value) => setForm((current) => ({ ...current, mitigation: value }))} />
-          <Button type="submit" disabled={!form.title.trim() || createRisk.isPending}>
+          <Button type="submit" disabled={!form.title.trim() || createRisk.isPending || updateRisk.isPending}>
             <Plus className="size-4" aria-hidden="true" />
-            Add Risk / Issue
+            {editingId ? "Save Risk / Issue" : "Add Risk / Issue"}
           </Button>
-          {createRisk.error ? <p className="text-sm text-error">{userFacingErrorMessage(createRisk.error, { action: "risk or issue" })}</p> : null}
+          {createRisk.error || updateRisk.error ? <p className="text-sm text-error">{userFacingErrorMessage(createRisk.error || updateRisk.error, { action: "risk or issue" })}</p> : null}
         </form>
       ) : null}
       {risksQuery.isLoading ? <LoadingState label="Loading risks and issues" /> : null}
@@ -1393,6 +1415,7 @@ function Phase0RisksIssuesSection({ canEdit, members, projectId }: { canEdit: bo
               Likelihood: {item.likelihood} / Impact: {item.impact} / Owner: {item.owner?.name ?? "Unassigned"}
             </p>
             {item.mitigation ? <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{item.mitigation}</p> : null}
+            {item.created_by === user?.id ? <Button type="button" variant="outline" size="sm" onClick={() => startEditing(item)}><Edit className="size-4" aria-hidden="true" />Edit</Button> : null}
           </div>
         ))}
       </div>

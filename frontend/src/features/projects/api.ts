@@ -475,6 +475,22 @@ export async function createProjectSetupRiskIssue(
   return result.data;
 }
 
+export async function updateProjectSetupRiskIssue(
+  token: string,
+  projectId: string,
+  riskIssueId: string,
+  payload: ProjectSetupRiskIssuePayload,
+): Promise<ProjectSetupRiskIssue> {
+  const data = await apiRequest<unknown>(
+    `/projects/${projectId}/setup/risks-issues/${riskIssueId}`,
+    { method: "PATCH", body: JSON.stringify(payload) },
+    token,
+  );
+  const result = projectSetupRiskIssueSchema.safeParse(data);
+  if (!result.success) throw new ApiError("Project setup risk or issue could not be updated.", 500);
+  return result.data;
+}
+
 export async function listProjectSetupAssumptionsConstraints(token: string, projectId: string): Promise<ProjectSetupAssumptionConstraint[]> {
   const data = await apiRequest<unknown>(`/projects/${projectId}/setup/assumptions-constraints`, {}, token);
   const result = projectSetupAssumptionsConstraintsSchema.safeParse(data);

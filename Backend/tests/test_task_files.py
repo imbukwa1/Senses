@@ -322,7 +322,7 @@ def test_project_files_aggregate_context_and_hide_finance_files_from_team_member
         database.close()
 
 
-def test_team_member_can_upload_work_to_owned_or_supported_task_only() -> None:
+def test_project_members_can_upload_work_and_reference_files_to_any_project_task() -> None:
     database = _database_from_env()
     database.connect()
     try:
@@ -382,9 +382,9 @@ def test_team_member_can_upload_work_to_owned_or_supported_task_only() -> None:
 
         assert owner_work.status_code == 201
         assert supporter_work.status_code == 201
-        assert owner_reference.status_code == 403
-        assert unrelated_work.status_code == 403
-        assert len(storage.objects) == 2
+        assert owner_reference.status_code == 201
+        assert unrelated_work.status_code == 201
+        assert len(storage.objects) == 4
     finally:
         database.close()
 

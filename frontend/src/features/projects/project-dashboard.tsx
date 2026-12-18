@@ -308,7 +308,7 @@ function ProjectDashboardContent({ projectId, dashboard }: { projectId: string; 
       ) : activeProjectTab === "workspace" ? (
         <ProjectWorkspace canCreateFolder={Boolean(currentMember)} canManage={isProjectPm} projectId={projectId} phases={dashboard.phases} />
       ) : (
-        <ProjectSetupPanel canEdit={isProjectPm} dashboard={dashboard} projectId={projectId} />
+        <ProjectSetupPanel canCollaborate={Boolean(currentMember)} canEdit={isProjectPm} dashboard={dashboard} projectId={projectId} />
       )}
     </div>
   );
