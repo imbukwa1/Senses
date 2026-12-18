@@ -93,6 +93,48 @@ def test_executive_financial_summary_groups_currencies_without_cross_currency_to
         database.close()
 
 
+def test_executive_attention_returns_all_supported_rules_and_excludes_completed_projects() -> None:
+    database = _database_from_env()
+    database.connect()
+    try:
+        executive = _create_user(database, "Attention Executive", system_role="executive_management")
+        project = _create_project(database, executive["id"], "Attention Rules Project", "USD", "1000.00")
+        completed = _create_project(database, executive["id"], "Completed Attention Project", "USD", "1.00")
+        _add_member(database, project["id"], executive["id"], "PM")
+        _add_member(database, completed["id"], executive["id"], "PM")
+        overdue = _create_milestone_at_offset(database, project["id"], executive["id"], -40)
+        _set_spend(database, project["id"], overdue["id"], "1250.00")
+        _create_risk(database, project["id"], "Critical delivery risk")
+        _set_project_dates_and_updated_at(database, project["id"], end_offset=10, updated_offset=-30)
+        completed_milestone = _create_milestone_at_offset(database, completed["id"], executive["id"], -60)
+        _set_spend(database, completed["id"], completed_milestone["id"], "10.00")
+        _set_project_status(database, completed["id"], "Completed")
+
+        app = create_app(settings=_settings(os.getenv("DATABASE_URL")), database=database)
+        with TestClient(app) as client:
+            token = _login(client, executive["email"])
+            headers = {"Authorization": f"Bearer {token}"}
+            response = client.get(f"/api/v1/executive/attention?lead={executive['id']}", headers=headers)
+            forbidden = client.get(f"/api/v1/executive/attention?lead={executive['id']}", headers={"Authorization": f"Bearer {_login(client, _create_user(database, 'Attention Non Executive')['email'])}"})
+
+        assert response.status_code == 200
+        body = response.json()
+        rule_types = {item["rule_type"] for item in body["items"]}
+        assert {"approaching_end_date", "overdue_milestone", "budget_exceeded", "stale_update", "critical_risk"} <= rule_types
+        assert all(item["project_id"] == str(project["id"]) for item in body["items"])
+        for item in body["items"]:
+            assert item["what_happened"]
+            assert item["why_it_matters"]
+            assert item["responsible_person"]
+            assert item["required_action"]
+            assert isinstance(item["intervention_required"], bool)
+        assert all(item["project_id"] != str(completed["id"]) for item in body["items"])
+        assert {item["rule_type"] for item in body["unsupported_rule_types"]} == {"funder_reporting_deadline", "management_approval_blocker", "resource_shortage"}
+        assert forbidden.status_code == 403
+    finally:
+        database.close()
+
+
 def _missing_finance_fields() -> tuple[str, ...]:
     return ("commitments", "forecast_expenditure", "funds_received", "funding_balance", "budget_variance", "forecast_end_balance")
 
@@ -153,6 +195,45 @@ def _set_spend(database: Database, project_id, milestone_id, actual_spend: str) 
             "INSERT INTO project_milestone_finance (milestone_id, project_id, allocated, actual_spend) VALUES (%s, %s, %s, %s)",
             (milestone_id, project_id, Decimal(actual_spend), Decimal(actual_spend)),
         )
+
+
+def _create_milestone_at_offset(database: Database, project_id, created_by, day_offset: int) -> dict:
+    with database.session() as session:
+        return session.fetch_one(
+            "INSERT INTO project_milestones (project_id, name, target_date, status, created_by) VALUES (%s, %s, CURRENT_DATE + %s, 'Not Started', %s) RETURNING id",
+            (project_id, f"Attention Milestone {uuid4().hex}", day_offset, created_by),
+        )
+
+
+def _create_risk(database: Database, project_id, title: str) -> None:
+    with database.session() as session:
+        session.execute(
+            "INSERT INTO project_risks_issues (project_id, item_type, title, likelihood, impact, status) VALUES (%s, 'Risk', %s, 'High', 'High', 'Open')",
+            (project_id, title),
+        )
+
+
+def _set_project_dates_and_updated_at(database: Database, project_id, end_offset: int, updated_offset: int) -> None:
+    with database.session() as session:
+        session.execute("ALTER TABLE projects DISABLE TRIGGER set_projects_updated_at")
+        session.execute("ALTER TABLE project_milestones DISABLE TRIGGER set_project_milestones_updated_at")
+        try:
+            session.execute(
+                "UPDATE projects SET end_date = CURRENT_DATE + %s, updated_at = CURRENT_TIMESTAMP + (%s * INTERVAL '1 day') WHERE id = %s",
+                (end_offset, updated_offset, project_id),
+            )
+            session.execute(
+                "UPDATE project_milestones SET updated_at = CURRENT_TIMESTAMP + (%s * INTERVAL '1 day') WHERE project_id = %s",
+                (updated_offset, project_id),
+            )
+        finally:
+            session.execute("ALTER TABLE project_milestones ENABLE TRIGGER set_project_milestones_updated_at")
+            session.execute("ALTER TABLE projects ENABLE TRIGGER set_projects_updated_at")
+
+
+def _set_project_status(database: Database, project_id, status: str) -> None:
+    with database.session() as session:
+        session.execute("UPDATE projects SET status = %s WHERE id = %s", (status, project_id))
 
 
 def _login(client: TestClient, email: str) -> str:

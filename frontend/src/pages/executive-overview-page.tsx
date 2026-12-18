@@ -1,5 +1,5 @@
 import { Download, RotateCcw } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { ErrorState } from "@/components/common/error-state";
@@ -7,28 +7,31 @@ import { LoadingState } from "@/components/common/loading-state";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useExecutiveOverviewQuery, useExecutivePortfolioQuery } from "@/features/executive/hooks";
+import { useExecutiveAttentionQuery, useExecutiveOverviewQuery, useExecutivePortfolioQuery } from "@/features/executive/hooks";
 import { ApiError } from "@/features/auth/api";
 import { userFacingErrorMessage } from "@/lib/api-errors";
 
-import type { ExecutiveFilters, ExecutiveFinancialSummary, ExecutivePortfolioProject, ExecutivePortfolioScope } from "@/features/executive/types";
+import type { ExecutiveAttentionAlert, ExecutiveFilters, ExecutiveFinancialSummary, ExecutivePortfolioProject, ExecutivePortfolioScope } from "@/features/executive/types";
 
 const initialFilters: ExecutiveFilters = { portfolio: "all", search: "", status: "", lead: "", priority: "", health: "", funder_partner: "", period_start: "", period_end: "" };
 
 export function ExecutiveOverviewPage() {
   const [filters, setFilters] = useState<ExecutiveFilters>(initialFilters);
+  const [attentionView, setAttentionView] = useState<"all" | "intervention" | "severity">("all");
+  const [attentionSeverity, setAttentionSeverity] = useState<"critical" | "attention">("critical");
   const overview = useExecutiveOverviewQuery(filters);
+  const attention = useExecutiveAttentionQuery(filters);
   const portfolio = useExecutivePortfolioQuery(filters, 1, 100, "health", "asc");
-  const isLoading = overview.isLoading || portfolio.isLoading;
+  const isLoading = overview.isLoading || attention.isLoading || portfolio.isLoading;
 
   function updateFilter<K extends keyof ExecutiveFilters>(key: K, value: ExecutiveFilters[K]) {
     setFilters((current) => ({ ...current, [key]: value }));
   }
 
   if (isLoading && !overview.data) return <LoadingState label="Loading executive portfolio" />;
-  if (overview.isError || portfolio.isError) {
-    const error = overview.error ?? portfolio.error;
-    return <ExecutiveOverviewError error={error} onRetry={() => { void overview.refetch(); void portfolio.refetch(); }} />;
+  if (overview.isError || attention.isError || portfolio.isError) {
+    const error = overview.error ?? attention.error ?? portfolio.error;
+    return <ExecutiveOverviewError error={error} onRetry={() => { void overview.refetch(); void attention.refetch(); void portfolio.refetch(); }} />;
   }
 
   const data = overview.data;
@@ -55,7 +58,7 @@ export function ExecutiveOverviewPage() {
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <KpiCard label="Active Projects" value={data.portfolio.active} detail={`${data.portfolio.total} total projects`} />
         <KpiCard label="Overall Project Progress" value={`${formatNumber(data.delivery_progress.progress_pct)}%`} detail={data.delivery_progress.aggregation} />
-        <KpiCard label="Projects at Risk" value={data.requiring_attention} detail={`${data.risks.high_severity} critical unresolved risks · ${data.milestone_performance.overdue} overdue milestones`} tone="critical" />
+        <KpiCard label="Management Attention" value={data.management_attention.total} detail={`${data.management_attention.intervention_required} intervention required · ${data.management_attention.critical} critical alerts`} tone="critical" />
         <KpiCard label="Milestone Performance" value={`${formatNumber(data.milestone_performance.completion_rate_pct)}%`} detail={`${data.milestone_performance.completed_on_time} of ${data.milestone_performance.due_in_period} due milestones completed on time`} />
       </div>
 
@@ -69,11 +72,31 @@ export function ExecutiveOverviewPage() {
       </Card>
 
       <div className="grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
-        <Card><CardHeader><CardTitle>Top At-Risk Projects</CardTitle></CardHeader><CardContent className="space-y-3">{data.top_at_risk_projects.length === 0 ? <EmptyMessage message="No projects are currently flagged by the backend." /> : data.top_at_risk_projects.map((project) => <div className="rounded-md border border-[#FF0000]/25 p-4" key={project.id}><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-semibold text-[#000000]">{project.name}</p><p className="mt-1 text-xs text-[#000000]/60">{project.project_lead_name ?? "Lead not available"} · {project.status ?? "Status not available"}</p></div><Link className="text-sm font-semibold text-[#FF0000] underline-offset-4 hover:underline" to={`/executive/portfolio/${project.id}`}>View Details</Link></div><p className="mt-3 text-sm text-[#FF0000]">{project.flag_reasons?.join("; ") || "Attention required"}</p><p className="mt-2 text-xs text-[#000000]/60">Last update: {project.updated_at ? new Date(project.updated_at).toLocaleString() : "Not available"}</p></div>)}</CardContent></Card>
+        <ManagementAttentionFeed alerts={attention.data?.items ?? []} unsupported={attention.data?.unsupported_rule_types ?? []} view={attentionView} severity={attentionSeverity} onViewChange={setAttentionView} onSeverityChange={setAttentionSeverity} />
         <Card><CardHeader><CardTitle>Progress & Risk Mix</CardTitle></CardHeader><CardContent className="space-y-3"><MetricLine label="On track / active health" value={statusCounts.onTrack} tone="green" /><MetricLine label="Needs attention" value={statusCounts.needsAttention} tone="yellow" /><MetricLine label="Critical / delayed" value={statusCounts.critical} tone="red" /><MetricLine label="Open risks" value={data.risks.open} tone="black" /></CardContent></Card>
       </div>
     </section>
   );
+}
+
+function ManagementAttentionFeed({ alerts, unsupported, view, severity, onViewChange, onSeverityChange }: {
+  alerts: ExecutiveAttentionAlert[];
+  unsupported: Array<{ rule_type: string; reason: string }>;
+  view: "all" | "intervention" | "severity";
+  severity: "critical" | "attention";
+  onViewChange: (view: "all" | "intervention" | "severity") => void;
+  onSeverityChange: (severity: "critical" | "attention") => void;
+}) {
+  const filtered = useMemo(
+    () => alerts.filter((alert) => view === "intervention" ? alert.intervention_required : view === "severity" ? alert.severity === severity : true),
+    [alerts, severity, view],
+  );
+  return <Card><CardHeader className="gap-3"><div className="flex flex-wrap items-center justify-between gap-3"><CardTitle>Management Attention Required</CardTitle><div className="print-hidden flex flex-wrap gap-2"><Button type="button" size="sm" variant={view === "all" ? "default" : "outline"} onClick={() => onViewChange("all")}>All Alerts</Button><Button type="button" size="sm" variant={view === "intervention" ? "default" : "outline"} onClick={() => onViewChange("intervention")}>Intervention Required Only</Button><Button type="button" size="sm" variant={view === "severity" ? "default" : "outline"} onClick={() => onViewChange("severity")}>By Severity</Button>{view === "severity" ? <select aria-label="Alert severity" className="h-9 rounded-md border border-[#000000]/20 bg-white px-2 text-sm" value={severity} onChange={(event) => onSeverityChange(event.target.value as "critical" | "attention")}><option value="critical">Critical</option><option value="attention">Attention</option></select> : null}</div></div><p className="text-sm text-[#000000]/60">Derived from active project delivery, milestones, finance, updates, and risks.</p></CardHeader><CardContent className="space-y-3">{filtered.length === 0 ? <p className="rounded-md border border-[#16A34A]/30 bg-[#16A34A]/5 p-5 text-sm text-[#16A34A]">No active issues requiring management attention.</p> : filtered.map((alert) => <AttentionCard alert={alert} key={alert.id} />)}{unsupported.length > 0 ? <p className="border-t border-[#000000]/10 pt-3 text-xs text-[#000000]/55">Future alert types awaiting schema support: Funder reporting deadlines, Management approvals, Resource shortages.</p> : null}</CardContent></Card>;
+}
+
+function AttentionCard({ alert }: { alert: ExecutiveAttentionAlert }) {
+  const critical = alert.intervention_required || alert.severity === "critical";
+  return <article className={`rounded-md border p-4 ${critical ? "border-[#FF0000]/35" : "border-[#EAB308]/45"}`}><div className="flex flex-wrap items-start justify-between gap-3"><div><span className={`inline-flex rounded-full px-2 py-1 text-[11px] font-bold ${alert.intervention_required ? "bg-[#FF0000] text-white" : "bg-[#EAB308]/20 text-[#000000]"}`}>{alert.intervention_required ? "Intervention Required" : "Monitor"}</span><p className="mt-3 text-sm font-semibold text-[#000000]">What happened: {alert.what_happened}</p></div><span className="text-xs font-bold uppercase tracking-wide text-[#000000]/55">{alert.rule_type.replaceAll("_", " ")}</span></div><dl className="mt-3 grid gap-2 text-sm"><div><dt className="font-semibold text-[#000000]">Project</dt><dd><Link className="text-[#FF0000] underline-offset-4 hover:underline" to={`/executive/portfolio/${alert.project_id}`}>{alert.project_name} ({alert.project_code})</Link></dd></div><div><dt className="font-semibold text-[#000000]">Why it matters</dt><dd className="text-[#000000]/70">{alert.why_it_matters}</dd></div><div><dt className="font-semibold text-[#000000]">Responsible</dt><dd className="text-[#000000]/70">{alert.responsible_person}</dd></div><div><dt className="font-semibold text-[#000000]">Required action</dt><dd className="text-[#000000]/70">{alert.required_action}</dd></div></dl><p className="mt-3 text-xs text-[#000000]/50">Last updated: {new Date(alert.last_updated).toLocaleString()}</p></article>;
 }
 
 function FilterBar({ filters, onChange, onReset }: { filters: ExecutiveFilters; onChange: <K extends keyof ExecutiveFilters>(key: K, value: ExecutiveFilters[K]) => void; onReset: () => void }) {

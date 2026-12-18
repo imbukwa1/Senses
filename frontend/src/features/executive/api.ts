@@ -1,6 +1,6 @@
 import { apiRequest } from "@/features/auth/api";
 
-import type { ExecutiveFilters, ExecutiveOverview, ExecutivePortfolioResponse, ExecutiveProjectDetail } from "./types";
+import type { ExecutiveAttentionResponse, ExecutiveFilters, ExecutiveOverview, ExecutivePortfolioResponse, ExecutiveProjectDetail } from "./types";
 
 function queryString(filters: Partial<ExecutiveFilters>) {
   const params = new URLSearchParams();
@@ -13,6 +13,10 @@ function queryString(filters: Partial<ExecutiveFilters>) {
 
 export function getExecutiveOverview(token: string, filters: ExecutiveFilters) {
   return apiRequest<ExecutiveOverview>(`/api/v1/executive/overview${queryString(filters)}`, {}, token);
+}
+
+export function getExecutiveAttention(token: string, filters: ExecutiveFilters) {
+  return apiRequest<ExecutiveAttentionResponse>(`/api/v1/executive/attention${queryString(filters)}`, {}, token);
 }
 
 export function getExecutivePortfolio(token: string, filters: ExecutiveFilters, page = 1, pageSize = 25, sortBy = "end_date", sortOrder = "asc") {

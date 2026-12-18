@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useAuth } from "@/features/auth/hooks";
 
-import { getExecutiveOverview, getExecutivePortfolio, getExecutiveProject } from "./api";
+import { getExecutiveAttention, getExecutiveOverview, getExecutivePortfolio, getExecutiveProject } from "./api";
 import type { ExecutiveFilters } from "./types";
 
 export function useExecutiveOverviewQuery(filters: ExecutiveFilters) {
@@ -10,6 +10,16 @@ export function useExecutiveOverviewQuery(filters: ExecutiveFilters) {
   return useQuery({
     queryKey: ["executive", "overview", filters],
     queryFn: () => getExecutiveOverview(token ?? "", filters),
+    enabled: status === "authenticated" && user?.system_role === "executive_management" && Boolean(token),
+    retry: false,
+  });
+}
+
+export function useExecutiveAttentionQuery(filters: ExecutiveFilters) {
+  const { status, token, user } = useAuth();
+  return useQuery({
+    queryKey: ["executive", "attention", filters],
+    queryFn: () => getExecutiveAttention(token ?? "", filters),
     enabled: status === "authenticated" && user?.system_role === "executive_management" && Boolean(token),
     retry: false,
   });

@@ -68,8 +68,32 @@ class ExecutiveOverviewResponse(BaseModel):
     milestone_performance: dict[str, object]
     risks: dict[str, object]
     requiring_attention: int
+    management_attention: dict[str, object]
     financial_summary: list[ExecutiveFinancialSummary]
     top_at_risk_projects: list[dict[str, object]]
+
+
+class ExecutiveAttentionAlert(BaseModel):
+    id: str
+    rule_type: str
+    severity: str
+    what_happened: str
+    project_id: UUID
+    project_code: str
+    project_name: str
+    why_it_matters: str
+    responsible_person: str
+    required_action: str
+    intervention_required: bool
+    detected_at: datetime
+    last_updated: datetime
+
+
+class ExecutiveAttentionResponse(BaseModel):
+    items: list[ExecutiveAttentionAlert]
+    total: int
+    thresholds: dict[str, object]
+    unsupported_rule_types: list[dict[str, str]]
 
 
 class ExecutiveProjectDetailResponse(BaseModel):
@@ -210,6 +234,14 @@ def get_executive_overview(
         """,
         filter_params,
     )
+    attention = _fetch_management_attention(
+        session,
+        project_filter,
+        filter_params,
+        end_date_days=30,
+        low_progress_pct=Decimal("70"),
+        stale_days=14,
+    )
     due = int(milestones["due_in_period"] or 0)
     completed = int(milestones["completed_on_time"] or 0)
     return ExecutiveOverviewResponse(
@@ -217,9 +249,62 @@ def get_executive_overview(
         delivery_progress={"progress_pct": delivery["progress_pct"], "total_tasks": int(delivery["total_tasks"] or 0), "aggregation": "Average task status progress: Completed 100, In Progress 50, all other statuses 0."},
         milestone_performance={"period_start": start, "period_end": end, "due_in_period": due, "completed_on_time": completed, "overdue": int(milestones["overdue"] or 0), "completion_rate_pct": Decimal(completed * 100 / due) if due else Decimal("0")},
         risks={key: int(risks[key] or 0) for key in ("total", "open", "high_likelihood", "high_impact", "high_severity")},
-        requiring_attention=int(at_risk[0]["attention_count"] if at_risk else 0),
+        requiring_attention=len(attention),
+        management_attention={
+            "total": len(attention),
+            "intervention_required": sum(1 for alert in attention if alert["intervention_required"]),
+            "critical": sum(1 for alert in attention if alert["severity"] == "critical"),
+            "attention": sum(1 for alert in attention if alert["severity"] == "attention"),
+        },
         financial_summary=[ExecutiveFinancialSummary(**row) for row in financial],
         top_at_risk_projects=[dict(row) for row in at_risk],
+    )
+
+
+@router.get("/attention", response_model=ExecutiveAttentionResponse)
+def get_executive_attention(
+    portfolio: str = Query(default="all", pattern="^(all|active|completed)$"),
+    status: str | None = Query(default=None),
+    lead: UUID | None = Query(default=None),
+    priority: str | None = Query(default=None),
+    health: str | None = Query(default=None),
+    funder_partner: str | None = Query(default=None),
+    period_start: date | None = Query(default=None),
+    period_end: date | None = Query(default=None),
+    severity: str | None = Query(default=None, pattern="^(critical|attention)$"),
+    intervention_required: bool | None = Query(default=None),
+    end_date_days: int = Query(default=30, ge=0, le=365),
+    low_progress_pct: Decimal = Query(default=Decimal("70"), ge=0, le=100),
+    stale_days: int = Query(default=14, ge=1, le=365),
+    _current_user: AuthenticatedUser = Depends(require_executive_management),
+    session: DatabaseSession = Depends(get_authenticated_db_session),
+) -> ExecutiveAttentionResponse:
+    project_filter, filter_params = _overview_project_filter(
+        portfolio, status, lead, priority, health, funder_partner, period_start, period_end, None,
+    )
+    alerts = _fetch_management_attention(
+        session,
+        project_filter,
+        filter_params,
+        end_date_days=end_date_days,
+        low_progress_pct=low_progress_pct,
+        stale_days=stale_days,
+        severity=severity,
+        intervention_required=intervention_required,
+    )
+    return ExecutiveAttentionResponse(
+        items=[ExecutiveAttentionAlert(**alert) for alert in alerts],
+        total=len(alerts),
+        thresholds={
+            "end_date_days": end_date_days,
+            "low_progress_pct": low_progress_pct,
+            "stale_days": stale_days,
+        },
+        unsupported_rule_types=[
+            {"rule_type": "funder_reporting_deadline", "reason": "No reporting-deadline table exists."},
+            {"rule_type": "management_approval_blocker", "reason": "No approval-queue table exists."},
+            {"rule_type": "resource_shortage", "reason": "No capacity/allocation table exists."},
+        ],
     )
 
 
@@ -321,6 +406,171 @@ def get_executive_project(
     )
     finance = session.fetch_one(_financial_summary_query("AND projects.id = %s", group_by_project=True), (project_id,))
     return ExecutiveProjectDetailResponse(project=ExecutivePortfolioProject(**row), phases=[dict(x) for x in phases], milestones=[dict(x) for x in milestones], risks=[dict(x) for x in risks], financial_summary=ExecutiveFinancialSummary(**finance), workspace={"path": f"/projects/{project_id}/workspace", "project_id": str(project_id)})
+
+
+def _fetch_management_attention(
+    session: DatabaseSession,
+    project_filter: str,
+    filter_params: tuple[object, ...],
+    *,
+    end_date_days: int,
+    low_progress_pct: Decimal,
+    stale_days: int,
+    severity: str | None = None,
+    intervention_required: bool | None = None,
+) -> list[Row]:
+    query = f"""
+    {project_filter},
+    progress AS (
+      SELECT phases.project_id,
+        COALESCE(AVG(CASE WHEN tasks.status = 'Completed' THEN 100 WHEN tasks.status = 'In Progress' THEN 50 ELSE 0 END), 0) AS progress_pct
+      FROM phases
+      LEFT JOIN tasks ON tasks.phase_id = phases.id
+      WHERE phases.archived_at IS NULL
+      GROUP BY phases.project_id
+    ),
+    spend AS (
+      SELECT project_id, COALESCE(SUM(actual_spend), 0) AS actual_spend
+      FROM project_milestone_finance
+      GROUP BY project_id
+    ),
+    latest_updates AS (
+      SELECT projects.id,
+        GREATEST(
+          projects.updated_at,
+          COALESCE((SELECT MAX(tasks.updated_at) FROM phases JOIN tasks ON tasks.phase_id = phases.id WHERE phases.project_id = projects.id), projects.updated_at),
+          COALESCE((SELECT MAX(project_milestones.updated_at) FROM project_milestones WHERE project_milestones.project_id = projects.id), projects.updated_at)
+        ) AS last_updated
+      FROM projects
+    ),
+    alerts AS (
+      SELECT
+        'approaching_end_date:' || projects.id::text AS id,
+        'approaching_end_date' AS rule_type,
+        'attention' AS severity,
+        'Project end date is ' || projects.end_date::text || ' and overall progress is ' || ROUND(COALESCE(progress.progress_pct, 0), 1)::text || '%%, below the ' || %s::text || '%% threshold.' AS what_happened,
+        projects.id AS project_id, projects.code AS project_code, projects.name AS project_name,
+        'Low progress near the planned end date increases the risk of delayed delivery.' AS why_it_matters,
+        COALESCE(leads.name, 'Unassigned') AS responsible_person,
+        'Confirm the recovery plan, remaining work, and revised delivery forecast.' AS required_action,
+        FALSE AS intervention_required,
+        CURRENT_TIMESTAMP AS detected_at,
+        projects.updated_at AS last_updated
+      FROM projects
+      JOIN project_health ON project_health.id = projects.id
+      LEFT JOIN users AS leads ON leads.id = projects.project_lead_id
+      LEFT JOIN progress ON progress.project_id = projects.id
+      WHERE projects.archived_at IS NULL
+        AND projects.status <> 'Completed'
+        AND projects.id IN (SELECT id FROM eligible_projects)
+        AND projects.end_date BETWEEN CURRENT_DATE AND CURRENT_DATE + (%s * INTERVAL '1 day')
+        AND COALESCE(progress.progress_pct, 0) < %s
+
+      UNION ALL
+
+      SELECT
+        'overdue_milestone:' || milestones.id::text,
+        'overdue_milestone',
+        CASE WHEN CURRENT_DATE - milestones.target_date >= 30 THEN 'critical' ELSE 'attention' END,
+        'Milestone "' || milestones.name || '" was due on ' || milestones.target_date::text || ' and has no completed actual date.',
+        projects.id, projects.code, projects.name,
+        'A missed milestone can delay dependent delivery work and reporting commitments.',
+        COALESCE(responsible.name, leads.name, 'Unassigned'),
+        'Review the milestone blocker, assign an owner, and record a recovery date.',
+        CURRENT_DATE - milestones.target_date >= 30,
+        CURRENT_TIMESTAMP,
+        milestones.updated_at
+      FROM project_milestones AS milestones
+      JOIN projects ON projects.id = milestones.project_id
+      JOIN project_health ON project_health.id = projects.id
+      LEFT JOIN users AS leads ON leads.id = projects.project_lead_id
+      LEFT JOIN users AS responsible ON responsible.id = milestones.responsible_user_id
+      WHERE projects.archived_at IS NULL
+        AND projects.status <> 'Completed'
+        AND projects.id IN (SELECT id FROM eligible_projects)
+        AND milestones.target_date < CURRENT_DATE
+        AND milestones.status <> 'Complete'
+        AND NOT EXISTS (SELECT 1 FROM project_milestone_actual_dates AS actuals WHERE actuals.milestone_id = milestones.id)
+        AND milestones.actual_date IS NULL
+
+      UNION ALL
+
+      SELECT
+        'budget_exceeded:' || projects.id::text,
+        'budget_exceeded',
+        'critical',
+        'Actual spend (' || projects.currency || ' ' || ROUND(COALESCE(spend.actual_spend, 0), 2)::text || ') exceeded approved budget (' || projects.currency || ' ' || ROUND(projects.budget_allocated, 2)::text || ') by ' || projects.currency || ' ' || ROUND(COALESCE(spend.actual_spend, 0) - projects.budget_allocated, 2)::text || '.',
+        projects.id, projects.code, projects.name,
+        'Spending above the approved budget requires immediate financial control and management review.',
+        COALESCE(leads.name, 'Unassigned'),
+        'Review committed and actual expenditure and approve a corrective budget decision.',
+        TRUE,
+        CURRENT_TIMESTAMP,
+        GREATEST(projects.updated_at, COALESCE((SELECT MAX(finance.updated_at) FROM project_milestone_finance AS finance WHERE finance.project_id = projects.id), projects.updated_at))
+      FROM projects
+      JOIN project_health ON project_health.id = projects.id
+      LEFT JOIN users AS leads ON leads.id = projects.project_lead_id
+      LEFT JOIN spend ON spend.project_id = projects.id
+      WHERE projects.archived_at IS NULL
+        AND projects.status <> 'Completed'
+        AND projects.id IN (SELECT id FROM eligible_projects)
+        AND COALESCE(spend.actual_spend, 0) > projects.budget_allocated
+
+      UNION ALL
+
+      SELECT
+        'stale_update:' || projects.id::text,
+        'stale_update',
+        'attention',
+        'No project, task, or milestone update has been recorded since ' || latest_updates.last_updated::date::text || '.',
+        projects.id, projects.code, projects.name,
+        'Without a recent update, management cannot reliably assess current delivery status or blockers.',
+        COALESCE(leads.name, 'Unassigned'),
+        'Request a current progress update covering delivery, risks, milestones, and next actions.',
+        FALSE,
+        CURRENT_TIMESTAMP,
+        latest_updates.last_updated
+      FROM projects
+      JOIN project_health ON project_health.id = projects.id
+      JOIN latest_updates ON latest_updates.id = projects.id
+      LEFT JOIN users AS leads ON leads.id = projects.project_lead_id
+      WHERE projects.archived_at IS NULL
+        AND projects.status <> 'Completed'
+        AND projects.id IN (SELECT id FROM eligible_projects)
+        AND latest_updates.last_updated < CURRENT_TIMESTAMP - (%s * INTERVAL '1 day')
+
+      UNION ALL
+
+      SELECT
+        'critical_risk:' || risks.id::text,
+        'critical_risk',
+        'critical',
+        'Unresolved ' || lower(risks.item_type) || ' "' || risks.title || '" has ' || risks.likelihood || ' likelihood and ' || risks.impact || ' impact.',
+        projects.id, projects.code, projects.name,
+        'A high-severity unresolved risk or issue can materially affect delivery, safety, or outcomes.',
+        COALESCE(owners.name, 'Unassigned'),
+        'Assign or confirm the risk owner and agree an immediate mitigation or escalation decision.',
+        TRUE,
+        CURRENT_TIMESTAMP,
+        risks.updated_at
+      FROM project_risks_issues AS risks
+      JOIN projects ON projects.id = risks.project_id
+      JOIN project_health ON project_health.id = projects.id
+      LEFT JOIN users AS owners ON owners.id = risks.owner_id
+      WHERE projects.archived_at IS NULL
+        AND projects.status <> 'Completed'
+        AND projects.id IN (SELECT id FROM eligible_projects)
+        AND risks.status NOT IN ('Mitigated', 'Closed')
+        AND (risks.likelihood IN ('High', 'Critical') OR risks.impact IN ('High', 'Critical'))
+    )
+    SELECT *
+    FROM alerts
+    WHERE (%s::text IS NULL OR severity = %s::text)
+      AND (%s::boolean IS NULL OR intervention_required = %s::boolean)
+    ORDER BY intervention_required DESC, CASE WHEN severity = 'critical' THEN 0 ELSE 1 END, detected_at DESC, id
+    """
+    params = (*filter_params, low_progress_pct, end_date_days, low_progress_pct, stale_days, severity, severity, intervention_required, intervention_required)
+    return session.fetch_all(query, params)
 
 
 def _reporting_period(start: date | None, end: date | None) -> tuple[date, date]:

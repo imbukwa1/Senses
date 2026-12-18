@@ -64,6 +64,7 @@ export type ExecutiveOverview = {
   };
   risks: { total: number; open: number; high_likelihood: number; high_impact: number; high_severity: number };
   requiring_attention: number;
+  management_attention: { total: number; intervention_required: number; critical: number; attention: number };
   financial_summary: ExecutiveFinancialSummary[];
   top_at_risk_projects: Array<{
     id: string;
@@ -75,6 +76,29 @@ export type ExecutiveOverview = {
     updated_at: string;
     flag_reasons: string[];
   }>;
+};
+
+export type ExecutiveAttentionAlert = {
+  id: string;
+  rule_type: "approaching_end_date" | "overdue_milestone" | "budget_exceeded" | "stale_update" | "critical_risk";
+  severity: "critical" | "attention";
+  what_happened: string;
+  project_id: string;
+  project_code: string;
+  project_name: string;
+  why_it_matters: string;
+  responsible_person: string;
+  required_action: string;
+  intervention_required: boolean;
+  detected_at: string;
+  last_updated: string;
+};
+
+export type ExecutiveAttentionResponse = {
+  items: ExecutiveAttentionAlert[];
+  total: number;
+  thresholds: { end_date_days: number; low_progress_pct: number | string; stale_days: number };
+  unsupported_rule_types: Array<{ rule_type: string; reason: string }>;
 };
 
 export type ExecutivePortfolioResponse = {
