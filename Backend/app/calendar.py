@@ -31,6 +31,7 @@ class CalendarEventPayload(BaseModel):
     end_at: datetime
     all_day: bool = False
     color: CalendarEventColor = CalendarEventColor.blue
+    project_id: UUID | None = None
 
     @model_validator(mode="after")
     def validate_times(self) -> "CalendarEventPayload":
@@ -81,10 +82,11 @@ def list_calendar_events(
         WITH calendar_items AS (
           SELECT events.id, events.title, events.description, events.start_at, events.end_at,
                  events.all_day, events.color, events.id AS source_id, 'manual' AS source_type,
-                 NULL::uuid AS project_id, NULL::text AS project_name, NULL::text AS phase_name,
+                 events.project_id, projects.name AS project_name, NULL::text AS phase_name,
                  events.created_by, users.name AS creator_name, events.created_at, events.updated_at
           FROM calendar_events AS events
           JOIN users ON users.id = events.created_by
+          LEFT JOIN projects ON projects.id = events.project_id AND projects.archived_at IS NULL
           UNION ALL
           SELECT entries.id, entries.name, NULL::text,
                  entries.start_date::timestamp AT TIME ZONE 'UTC',
@@ -118,11 +120,11 @@ def create_calendar_event(
 ) -> CalendarEventResponse:
     row = session.fetch_one(
         """
-        INSERT INTO calendar_events (title, description, start_at, end_at, all_day, color, created_by)
-        VALUES (%s, %s, %s, %s, %s, %s, %s)
+        INSERT INTO calendar_events (title, description, start_at, end_at, all_day, color, project_id, created_by)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
         RETURNING id
         """,
-        (payload.title.strip(), payload.description, payload.start_at, payload.end_at, payload.all_day, payload.color.value, current_user.id),
+        (payload.title.strip(), payload.description, payload.start_at, payload.end_at, payload.all_day, payload.color.value, payload.project_id, current_user.id),
     )
     return event_response(fetch_calendar_event(session, row["id"]))
 
@@ -139,10 +141,10 @@ def update_calendar_event(
         """
         UPDATE calendar_events
         SET title = %s, description = %s, start_at = %s, end_at = %s,
-            all_day = %s, color = %s, updated_at = NOW()
+            all_day = %s, color = %s, project_id = %s, updated_at = NOW()
         WHERE id = %s
         """,
-        (payload.title.strip(), payload.description, payload.start_at, payload.end_at, payload.all_day, payload.color.value, event_id),
+        (payload.title.strip(), payload.description, payload.start_at, payload.end_at, payload.all_day, payload.color.value, payload.project_id, event_id),
     )
     return event_response(fetch_calendar_event(session, event_id))
 
@@ -167,10 +169,11 @@ def fetch_calendar_event(session: DatabaseSession, event_id: UUID) -> dict:
         """
         SELECT events.id, events.title, events.description, events.start_at, events.end_at,
                events.all_day, events.color, 'manual' AS source_type, events.id AS source_id,
-               NULL::uuid AS project_id, NULL::text AS project_name, NULL::text AS phase_name,
+               events.project_id, projects.name AS project_name, NULL::text AS phase_name,
                events.created_by, users.name AS creator_name, events.created_at, events.updated_at
         FROM calendar_events AS events
         JOIN users ON users.id = events.created_by
+        LEFT JOIN projects ON projects.id = events.project_id AND projects.archived_at IS NULL
         WHERE events.id = %s
         """,
         (event_id,),

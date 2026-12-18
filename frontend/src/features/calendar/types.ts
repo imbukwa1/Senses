@@ -19,4 +19,4 @@ export type CalendarEvent = {
   updated_at: string;
 };
 
-export type CalendarEventPayload = Omit<Pick<CalendarEvent, "title" | "description" | "start_at" | "end_at" | "all_day" | "color">, never>;
+export type CalendarEventPayload = Pick<CalendarEvent, "title" | "description" | "start_at" | "end_at" | "all_day" | "color" | "project_id">;
